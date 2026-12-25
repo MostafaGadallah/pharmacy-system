@@ -100,6 +100,17 @@ An over-budget month is shown as an approved overrun, not a negative balance: a 
 
 **The margin report.** `/margin?month=YYYY-MM` reads the numbers the till froze on each line: revenue is the net the customer paid, cost is what those exact batches cost. It never re-prices a past sale from today's cost, because a margin that moves when a supplier raises a price is not a record of anything.
 
+## Rules the screens enforce (learned the hard way)
+
+Each of these came out of driving the app as a pharmacist rather than trusting the tests.
+
+- **A count variance has a direction.** The difference is printed as زيادة N or نقص N, never a bare number, and the reason has to fit: فاتورة شراء مش متسجلة / مرتجع مش متطبق / زيادة في التسليم for a surplus, بيع مش متسجل / خطأ صرف / فاقد for a shortage, خطأ في التسجيل and حاجة تانية for either. The worksheet hides reasons that do not fit and the service refuses a mismatch. A surplus filed as فاقد charges someone for stock standing on the shelf.
+- **An overpayment is not a negative debt.** Money paid to a distributor beyond its invoices shows as دفعة زيادة and is applied to the next invoice; the due floors at zero. A negative figure reads as a broken counter.
+- **A rejected claim line moves no stock.** The units never left the shelf; the distributor refused them. The ledger moves when boxes physically move. Posting a movement on a rejection added the same units a second time.
+- **The invoice screen carries a line discount.** Distributor paper discounts lines as well as the header, and both reduce the batch cost. Without the field every hand-entered invoice overstated cost and flattered nothing.
+- **Reorder points are set on the reorder screen.** The digest only lists items that already carry a minimum, so the screen has to be able to set the first one.
+- **The margin report is accrual.** Revenue is the sale's net due at the moment of sale; a return takes its revenue in its own month and its cost back only when the units returned to the shelf.
+
 ## Customer credit and the ledger
 
 A customer can owe money: bought for 1,000, paid 800, owes 200. The sale carries `paid_piasters` and `due_piasters`, and the balance of a customer is derived from them, never stored, so it cannot drift. Every payment, including the money handed over at the counter with a credit sale, is a row in `customer_payments`; that is what makes a statement add up.
