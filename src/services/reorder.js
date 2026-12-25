@@ -30,11 +30,38 @@ function digest(db) {
   const items = db
     .prepare('SELECT * FROM items WHERE reorder_min IS NOT NULL ORDER BY name_en')
     .all();
+  if (items.length === 0) return [];
+  const ids = items.map((item) => item.id);
+  const marks = ids.map(() => '?').join(',');
+
+  // One query per fact, not three per item: a pharmacy with thousands of items would otherwise
+  // run thousands of statements to draw one list, and the purchasing screen is opened every day.
+  const batches = db
+    .prepare(`SELECT id, item_id, qty_on_hand FROM batches WHERE item_id IN (${marks}) AND qty_on_hand > 0`)
+    .all(...ids);
+  const held = heldByBatch(db);
+  const availableByItem = new Map();
+  for (const batch of batches) {
+    const free = Math.max(0, batch.qty_on_hand - (held.get(batch.id) ?? 0));
+    availableByItem.set(batch.item_id, (availableByItem.get(batch.item_id) ?? 0) + free);
+  }
+
+  const since = new Date(Date.now() - WINDOW_DAYS * 86400000).toISOString();
+  const soldRows = db
+    .prepare(
+      `SELECT l.item_id, SUM(l.qty) AS qty
+         FROM sale_lines l JOIN sales s ON s.id = l.sale_id
+        WHERE s.status <> 'cancelled' AND s.occurred_at >= ? AND l.item_id IN (${marks})
+        GROUP BY l.item_id`
+    )
+    .all(since, ...ids);
+  const soldByItem = new Map(soldRows.map((row) => [row.item_id, row.qty]));
+
   const lines = [];
   for (const item of items) {
-    const available = availableQty(db, item.id);
+    const available = availableByItem.get(item.id) ?? 0;
     if (available > item.reorder_min) continue;
-    const sold = soldInWindow(db, item.id);
+    const sold = soldByItem.get(item.id) ?? 0;
     const perDay = sold / WINDOW_DAYS;
     // The order quantity is what the item needs, not a fixed pack: enough to clear the
     // minimum and cover the next fortnight at the rate it actually sells, or the quantity
