@@ -6,9 +6,12 @@ const { audit } = require('../db');
 // width is a setting rather than a stylesheet edit. 58mm is the narrow roll: it gets a
 // smaller type scale and tighter padding, because the same layout at 80mm proportions
 // clips item names on 58mm paper.
+// Each roll is its own layout, not the 80mm one scaled down: 58mm paper has a fixed
+// character width, so it gets its own type scale and its own column widths. Small type on a
+// narrow roll is unreadable at the counter, and squeezing the wider layout clips numbers.
 const PAPER = {
-  '58': { widthMm: 58, paddingMm: 2.5, basePx: 9.5, namePx: 13, gapMm: 1.2 },
-  '80': { widthMm: 80, paddingMm: 3.5, basePx: 11, namePx: 15, gapMm: 1.8 },
+  '58': { widthMm: 58, paddingMm: 2.5, basePx: 10.5, namePx: 13, gapMm: 1.2, cols: { name: 24, qty: 14, price: 24, disc: 17, total: 21 } },
+  '80': { widthMm: 80, paddingMm: 3.5, basePx: 11, namePx: 15, gapMm: 1.8, cols: { name: 30, qty: 12, price: 22, disc: 15, total: 21 } },
 };
 const WIDTHS = Object.keys(PAPER);
 

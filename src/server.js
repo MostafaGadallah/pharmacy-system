@@ -232,7 +232,14 @@ app.get('/sales/:id/receipt', requireUser, (req, res) => {
         )
         .all(line.id);
       const batchNos = [...new Set(allocations.map((a) => a.batch_no))];
-      return { ...line, batch_no: batchNos.join(' + ') || '—', expiry_month: allocations[0]?.expiry_month ?? '—' };
+      return {
+        ...line,
+        batch_no: batchNos.join(' + ') || '—',
+        expiry_month: allocations[0]?.expiry_month ?? '—',
+        // The paper must add up: quantity x price is the gross on the line, the discount is
+        // its own column, and the totals row subtracts the same discount the lines carry.
+        gross_piasters: line.unit_price_piasters * line.qty,
+      };
     });
   const settings = receipt.readReceiptSettings(db);
   res.render('receipt', { sale, lines, settings, paper: settings.paper, autoPrint: req.query.print === '1' });

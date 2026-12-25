@@ -27,12 +27,18 @@
   .meta { text-align: center; font-size: <%= paper.basePx - 1 %>px; }
   .rule { border: 0; border-top: 1px dashed #000; margin: <%= paper.gapMm %>mm 0; }
   .kv { display: flex; justify-content: space-between; gap: 2mm; }
-  .kv span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kv span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th, td { text-align: right; padding: 0.6mm 0; vertical-align: top; }
   th { font-size: <%= paper.basePx - 1 %>px; border-bottom: 1px solid #000; }
   td.num, th.num { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  col.qty { width: 14%; } col.price { width: 22%; } col.total { width: 24%; }
+  /* Money is written left to right even on a right-to-left receipt, so "-18.50" does not
+     print as "18.50-" and get read as a positive number. */
+  td.num { direction: ltr; unicode-bidi: isolate; }
+  col.name { width: <%= paper.cols.name %>%; }
+  col.qty { width: <%= paper.cols.qty %>%; } col.price { width: <%= paper.cols.price %>%; }
+  col.disc { width: <%= paper.cols.disc %>%; } col.total { width: <%= paper.cols.total %>%; }
+  th.name { font-size: <%= paper.basePx - 2 %>px; }
   .item { padding-top: 1mm; }
   .item-name { font-weight: 600; }
   .item-sub { font-size: <%= paper.basePx - 1.5 %>px; }
@@ -66,12 +72,12 @@
   <% if (sale.customer_name) { %><div class="kv"><span>العميل</span><span><%= sale.customer_name %></span></div><% } %>
   <hr class="rule">
   <table>
-    <colgroup><col><col class="qty"><col class="price"><col class="total"></colgroup>
-    <thead><tr><th>الصنف</th><th class="num">كمية</th><th class="num">سعر</th><th class="num">إجمالي</th></tr></thead>
+    <colgroup><col class="name"><col class="qty"><col class="price"><col class="disc"><col class="total"></colgroup>
+    <thead><tr><th class="name">الصنف</th><th class="num">كمية</th><th class="num">سعر</th><th class="num">خصم</th><th class="num">إجمالي</th></tr></thead>
     <tbody>
     <% lines.forEach(function(l){ %>
       <tr class="item">
-        <td colspan="4">
+        <td colspan="5">
           <div class="item-name"><%= l.name_ar || l.name_en %></div>
           <div class="item-sub"><%= l.batch_no %> · ينتهي <%= l.expiry_month %></div>
         </td>
@@ -80,14 +86,15 @@
         <td></td>
         <td class="num"><%= l.qty %></td>
         <td class="num"><%= money(l.unit_price_piasters) %></td>
-        <td class="num"><%= money(l.net_piasters) %></td>
+        <td class="num"><%= l.discount_piasters ? '-' + money(l.discount_piasters) : '' %></td>
+        <td class="num"><%= money(l.gross_piasters) %></td>
       </tr>
     <% }) %>
     </tbody>
   </table>
   <hr class="rule">
-  <div class="kv"><span>الإجمالي</span><span><%= money(sale.subtotal_piasters) %></span></div>
-  <% if (sale.discount_piasters) { %><div class="kv"><span>خصم <%= sale.discount_bp ? (sale.discount_bp / 100) + '%' : '' %></span><span>-<%= money(sale.discount_piasters) %></span></div><% } %>
+  <div class="kv"><span>الإجمالي قبل الخصم</span><span><%= money(sale.subtotal_piasters) %></span></div>
+  <% if (sale.discount_piasters) { %><div class="kv"><span>خصم <span dir="ltr"><%= sale.discount_bp ? (sale.discount_bp / 100) + '%' : '' %></span></span><span>-<%= money(sale.discount_piasters) %></span></div><% } %>
   <div class="kv total"><span>المطلوب</span><span><%= money(sale.total_piasters) %></span></div>
   <div class="kv"><span>الدفع</span><span><%= {cash:'كاش', card:'فيزا', wallet:'محفظة', credit:'على الحساب'}[sale.payment_method] || sale.payment_method %></span></div>
   <% if (sale.source !== 'walk_in') { %><div class="kv"><span>مصدر الطلب</span><span><%= {phone:'تليفون', delivery:'دليفري'}[sale.source] || sale.source %></span></div><% } %>

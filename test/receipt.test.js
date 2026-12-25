@@ -24,7 +24,7 @@ function render(db, { autoPrint = false } = {}) {
     address_text: null,
   };
   const lines = [
-    { name_ar: 'أوجمنتين ١ جم ١٤ قرص', name_en: 'AUGMENTIN', batch_no: 'LOT-2026', expiry_month: '2027-03', qty: 2, unit_price_piasters: 2500, net_piasters: 4500 },
+    { name_ar: 'أوجمنتين ١ جم ١٤ قرص', name_en: 'AUGMENTIN', batch_no: 'LOT-2026', expiry_month: '2027-03', qty: 2, unit_price_piasters: 2500, gross_piasters: 5000, discount_piasters: 500, net_piasters: 4500 },
   ];
   return ejs.renderFile(VIEW, { sale, lines, settings, paper: settings.paper, money: (p) => `${(p / 100).toFixed(2)}`, dt: (s) => s, autoPrint });
 }
@@ -43,6 +43,20 @@ test('receipt check: the page is sized in millimetres for the paper width in Set
   assert.ok(!html58.includes('80mm'), 'and the 58mm page carries no 80mm rule');
   assert.match(html58, /width: 58mm/);
   assert.notEqual(html80, html58, 'the narrow roll gets its own type scale, not the 80mm one squeezed');
+  assert.match(html58, /col\.name \{ width: 24%; \}/, 'the narrow roll has its own column widths');
+  assert.match(html80, /col\.name \{ width: 30%; \}/);
+  assert.match(html58, /col\.qty \{ width: 14%; \}/);
+});
+
+test('receipt check: the paper adds up, quantity times price is the gross and the discount is its own column', async () => {
+  const db = makeDb();
+  const html = await render(db);
+  assert.match(html, /<th class="num">خصم<\/th>/, 'the discount has its own column');
+  assert.match(html, /<td class="num">2<\/td>\s*<td class="num">25\.00<\/td>\s*<td class="num">-5\.00<\/td>\s*<td class="num">50\.00<\/td>/,
+    '2 x 25.00 prints 50.00 in the line total, with the 5.00 discount beside it');
+  assert.match(html, /الإجمالي قبل الخصم<\/span><span>50\.00/);
+  assert.match(html, /<span>خصم <span dir="ltr">10%<\/span><\/span><span>-5\.00/);
+  assert.match(html, /المطلوب<\/span><span>45\.00/, 'and the totals row subtracts to the amount due');
 });
 
 test('receipt check: every field comes from Settings, and a logo comes from an upload', async () => {
