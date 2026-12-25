@@ -1,23 +1,35 @@
 <%- include('partials/head', { title: 'الجرد' }) %>
 <h1>الجرد</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (open) { %>
-  <div class="ok">فيه جرد مفتوح رقم <a href="/counts/<%= open.id %>"><%= open.id %></a> بدأ <%= dt(open.started_at) %>.</div>
+  <div class="ok">فيه جرد مفتوح رقم <a href="/counts/<%= open.id %>"><%= open.id %></a> بدأ <%= dt(open.started_at) %> — نطاقه: <%= {zone:'منطقة', items:'أصناف مختارة', fast_movers:'سريع الحركة', high_value:'عالي القيمة'}[open.scope_type] || open.scope_type %><%= open.scope_label ? ' (' + open.scope_label + ')' : '' %></div>
   <div class="row"><a href="/counts/<%= open.id %>"><button>كمّل الجرد</button></a></div>
 <% } else { %>
-  <form method="post" action="/counts" class="invoice" style="max-width:520px">
+  <form method="post" action="/counts" class="invoice" style="max-width:760px">
+    <h2 style="margin-top:0">جرد جديد</h2>
+    <p class="muted">الجرد بيغطي نطاق، مش الصيدلية كلها. الجرد الدوري على الأصناف المهمة هو الافتراضي.</p>
+    <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="fast_movers" checked style="width:auto"> جرد دوري: الأصناف الأكثر مبيعًا في آخر ٣٠ يوم</label>
+    <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="high_value" style="width:auto"> جرد دوري: أعلى قيمة مخزون</label>
+    <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="zone" style="width:auto"> منطقة أو رف: <input name="scope_label" placeholder="مثال: رف ٣ - الأدوية الباردة" style="width:60%;display:inline-block"></label>
+    <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="items" style="width:auto"> أصناف أختارها بنفسي:</label>
+    <select name="item_ids" multiple size="8" style="margin-bottom:8px">
+      <% items.forEach(function(i){ %><option value="<%= i.id %>"><%= i.name_ar || i.name_en %><%= i.barcode ? ' — ' + i.barcode : '' %></option><% }) %>
+    </select>
     <label>ملاحظة على الجرد (اختياري)<input name="note" placeholder="جرد آخر الشهر"></label>
-    <div class="row"><button>ابدأ جرد جديد</button></div>
-    <p class="muted">الجرد بيسجل الفرق كحركة في الدفتر. مفيش رصيد بيتكتب فوق القديم.</p>
+    <div class="row"><button>ابدأ الجرد</button></div>
   </form>
 <% } %>
 
 <h2>الجرد السابق</h2>
 <div class="scroll"><table>
-<tr><th>#</th><th>بدأ</th><th>اتقفل</th><th>الحالة</th><th>سطور</th><th>القرار</th><th>ملاحظة</th></tr>
+<tr><th>#</th><th>بدأ</th><th>اتقفل</th><th>النطاق</th><th>الحالة</th><th>سطور</th><th>القرار</th></tr>
 <% history.forEach(function(c){ %>
-<tr><td><a href="/counts/<%= c.id %>"><%= c.id %></a></td><td class="num"><%= dt(c.started_at) %></td>
-<td class="num"><%= c.closed_at ? dt(c.closed_at) : '—' %></td>
-<td><%= c.status === 'open' ? 'مفتوح' : 'مقفول' %></td><td class="num"><%= c.lines %></td><td><%= {pending:'محتاج قرار', charged:'اتحسب', logged:'اتسجل', written_off:'اتشطب'}[c.decision] || c.decision %></td><td><%= c.note || '' %></td></tr>
+<tr><td><a href="/counts/<%= c.id %>"><%= c.id %></a></td><td><%= dt(c.started_at) %></td>
+<td><%= c.closed_at ? dt(c.closed_at) : '—' %></td>
+<td><%= {zone:'منطقة', items:'أصناف مختارة', fast_movers:'سريع الحركة', high_value:'عالي القيمة'}[c.scope_type] || '—' %><%= c.scope_label ? ' (' + c.scope_label + ')' : '' %></td>
+<td><%= c.cancelled_at ? 'ملغي' : (c.status === 'open' ? 'مفتوح' : 'مقفول') %></td>
+<td class="num"><%= c.lines %></td>
+<td><%= {pending:'محتاج قرار', charged:'اتحسب', logged:'اتسجل', written_off:'اتشطب'}[c.decision] || c.decision %></td></tr>
 <% }) %>
 </table></div>
 <%- include('partials/foot') %>

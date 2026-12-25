@@ -155,3 +155,86 @@ test('the session stays readable after it closes', () => {
   assert.equal(counts.countLines(db, count.id)[0].counted_qty, 1);
   assert.equal(counts.countLines(db, count.id)[0].system_qty, 3);
 });
+
+// ---- phase 3b: scope, worksheet, cancellation, causes ----
+
+test('phase 3b check: a count has a scope, and the default is a cycle count of fast movers', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 20);
+  recordSale(db, { lines: [{ itemId: item.id, qty: 5 }], source: 'walk_in' });
+
+  const count = counts.startCount(db, { userId: 1 });
+  assert.equal(count.scope_type, 'fast_movers');
+  const scoped = db.prepare('SELECT item_id FROM stock_count_scope_items WHERE count_id = ?').all(count.id);
+  assert.deepEqual(scoped.map((r) => r.item_id), [item.id], 'the item sold this month is in the cycle count');
+});
+
+test('phase 3b check: a zone count needs its label, and chosen items need a list', () => {
+  const db = makeDb();
+  stocked(db, 5);
+  assert.throws(() => counts.startCount(db, { userId: 1, scopeType: 'zone' }), /scope_label_required/);
+  assert.throws(() => counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [] }), /scope_items_required/);
+  assert.throws(() => counts.startCount(db, { userId: 1, scopeType: 'everything' }), /scope_invalid/);
+  const zone = counts.startCount(db, { userId: 1, scopeType: 'zone', scopeLabel: 'رف ٣' });
+  assert.equal(zone.scope_label, 'رف ٣');
+});
+
+test('phase 3b check: a blank worksheet cell is "not counted" and posts nothing, while zero posts a full shortage', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 6);
+  const batch = db.prepare('SELECT * FROM batches WHERE item_id = ?').get(item.id);
+  const count = counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [item.id] });
+
+  const sheet = counts.worksheet(db, count.id);
+  assert.equal(sheet.length, 1);
+  assert.equal(sheet[0].counted_qty, null);
+
+  const saved = counts.recordWorksheet(db, { countId: count.id, rows: [{ batchId: batch.id, countedQty: '' }], userId: 1 });
+  assert.equal(saved.recorded, 0);
+  assert.equal(saved.skipped, 1);
+  counts.closeCount(db, { countId: count.id, userId: 1 });
+  assert.equal(db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand, 6, 'a skipped row leaves stock alone');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'adjustment'").get().n, 0);
+
+  const second = counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [item.id] });
+  counts.recordWorksheet(db, { countId: second.id, rows: [{ batchId: batch.id, countedQty: '0' }], userId: 1 });
+  const closed = counts.closeCount(db, { countId: second.id, userId: 1 });
+  assert.equal(closed.adjustments.length, 1);
+  assert.equal(closed.adjustments[0].delta, -6, 'a real zero is counted and posts the shortage');
+});
+
+test('phase 3b check: nothing moves until approval, and cancelling leaves the ledger untouched', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 9);
+  const batch = db.prepare('SELECT * FROM batches WHERE item_id = ?').get(item.id);
+  const count = counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [item.id] });
+  counts.recordWorksheet(db, { countId: count.id, rows: [{ batchId: batch.id, countedQty: '4', causeCode: 'shortage' }], userId: 1 });
+
+  assert.equal(db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand, 9, 'recording lines moves nothing');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'adjustment'").get().n, 0);
+
+  const cancelled = counts.cancelCount(db, { countId: count.id, userId: 1, note: 'اتعدّت بالغلط' });
+  assert.ok(cancelled.cancelled_at);
+  assert.equal(cancelled.status, 'closed');
+  assert.equal(db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand, 9);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'adjustment'").get().n, 0);
+  assert.throws(() => counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 3 }), /count_cancelled/);
+  assert.throws(() => counts.closeCount(db, { countId: count.id, userId: 1 }), /count_cancelled/);
+});
+
+test('phase 3b check: every variance line can carry a cause code, and the report groups them', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 10);
+  const batch = db.prepare('SELECT * FROM batches WHERE item_id = ?').get(item.id);
+  const count = counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [item.id] });
+  assert.throws(
+    () => counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'stolen' }),
+    /cause_invalid/
+  );
+  counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'unposted_receipt', reason: 'فاتورة المورد', userId: 1 });
+  counts.closeCount(db, { countId: count.id, userId: 1 });
+
+  const report = counts.shortageReport(db, count.id);
+  assert.equal(report.lines[0].cause_code, 'unposted_receipt');
+  assert.deepEqual(report.causes, { unposted_receipt: 1 });
+});
