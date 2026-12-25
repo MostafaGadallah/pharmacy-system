@@ -9,12 +9,33 @@
   <div class="card"><div class="l">تكلفة</div><div class="n num"><%= money(report.cost) %></div></div>
   <div class="card"><div class="l">هامش</div><div class="n num"><%= money(report.margin) %></div></div>
   <div class="card"><div class="l">وحدات</div><div class="n num"><%= report.units %></div></div>
+  <div class="card"><div class="l">مرتجعات</div><div class="n num"><%= money(report.refunds) %></div></div>
 </div>
-<p class="muted">الإيراد هو الصافي اللي دفعه العميل، والتكلفة هي تكلفة الدفعات اللي اتصرفت فعلًا. الفواتير الملغية مش داخلة، والتقرير مش بيعيد تسعير بيع قديم بسعر النهارده.</p>
+<p class="muted">
+  الإيراد هو صافي البيع ساعة البيع، مش الفلوس اللي اتقبضت: بيعة آجلة بتحسب إيرادها كامل يوم ما تتبيع،
+  والقبض سؤال تاني البطاقة والدفتر بيردوا عليه. التكلفة هي تكلفة الدفعات اللي اتصرفت فعلًا.
+  المرتجع بياخد إيراده في الشهر اللي اترجع فيه، وبياخد تكلفته بس لو البضاعة رجعت على الرف:
+  اللي رجع تالف بيفضل تكلفة. الفواتير الملغية مش داخلة، والتقرير مش بيعيد تسعير بيع قديم بسعر النهارده.
+</p>
 <div class="scroll"><table>
   <thead><tr><th>الصنف</th><th>وحدات</th><th>إيراد</th><th>تكلفة</th><th>هامش</th></tr></thead>
   <% items.forEach(function(i){ %>
   <tr><td><%= i.name_ar || i.name_en %></td><td class="num"><%= i.units %></td><td class="num"><%= money(i.revenue) %></td><td class="num"><%= money(i.cost) %></td><td class="num"><strong><%= money(i.margin) %></strong></td></tr>
   <% }) %>
+</table></div>
+<div class="scroll" style="margin-top:14px"><table>
+  <thead><tr><th colspan="2">من البيع للمرتجع</th></tr></thead>
+  <tbody>
+    <tr><td>إجمالي البيع</td><td class="num"><%= money(report.gross_revenue) %></td></tr>
+    <tr><td>مرتجعات (فلوس رجعت للعميل)</td><td class="num"><span dir="ltr">-<%= money(report.refunds) %></span></td></tr>
+    <tr><td>إيراد التقرير</td><td class="num"><strong><%= money(report.revenue) %></strong></td></tr>
+    <tr><td>تكلفة البيع</td><td class="num"><%= money(report.gross_cost) %></td></tr>
+    <tr><td>تكلفة رجعت على الرف</td><td class="num"><span dir="ltr">-<%= money(report.restocked_cost) %></span></td></tr>
+    <% if (report.lost_cost > 0) { %>
+    <tr><td>تكلفة مرتجع تالف (بتفضل تكلفة)</td><td class="num"><%= money(report.lost_cost) %></td></tr>
+    <% } %>
+    <tr><td>تكلفة التقرير</td><td class="num"><strong><%= money(report.cost) %></strong></td></tr>
+    <tr><td>الهامش</td><td class="num"><strong><%= money(report.margin) %></strong></td></tr>
+  </tbody>
 </table></div>
 <%- include('partials/foot') %>
