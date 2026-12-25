@@ -39,5 +39,26 @@
 </table></div>
 <% } %>
 <h2>تحديد نقاط الطلب</h2>
-<p class="muted">من صفحة <a href="/items">الأصناف</a>؛ كل صنف له حده الأدنى وكمية طلبه، لأن سريع الحركة والصنف الراكد مش ممكن ياخدوا نفس القاعدة.</p>
+<p class="muted">كل صنف له حده الأدنى وكمية طلبه، لأن سريع الحركة والصنف الراكد مش ممكن ياخدوا نفس القاعدة. سيب الخانة فاضية لو مش عايز تنبيه للصنف ده.</p>
+<form method="get" action="/reorder" class="row" style="margin-bottom:10px;gap:8px">
+  <input name="q" value="<%= q %>" placeholder="اسم الصنف أو الباركود" style="width:280px">
+  <button class="ghost">ابحث</button>
+</form>
+<div class="scroll"><table>
+  <thead><tr><th>الصنف</th><th>على الرف</th><th>الحد الأدنى</th><th>كمية الطلب</th><th>حفظ</th></tr></thead>
+  <% items.forEach(function(it){ %>
+  <tr>
+    <td><%= it.name_ar || it.name_en %><div class="muted" style="font-size:12px"><%= it.barcode || '' %></div></td>
+    <td class="num"><%= it.on_hand %></td>
+    <td colspan="3">
+      <form method="post" action="/reorder/points" class="row" style="margin:0;gap:6px">
+        <input type="hidden" name="item_id" value="<%= it.id %>">
+        <input name="reorder_min" inputmode="numeric" placeholder="الحد" style="width:80px" value="<%= it.reorder_min === null ? '' : it.reorder_min %>">
+        <input name="reorder_qty" inputmode="numeric" placeholder="الكمية" style="width:90px" value="<%= it.reorder_qty === null ? '' : it.reorder_qty %>">
+        <button class="ghost">حفظ</button>
+      </form>
+    </td>
+  </tr>
+  <% }) %>
+</table></div>
 <%- include('partials/foot') %>

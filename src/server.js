@@ -479,8 +479,24 @@ app.get('/batches', requireUser, (req, res) => {
 // and what to order. It is a page, not a notification per item. The email copy waits for an
 // outbound mail path to be chosen; the address is already a setting so nothing else changes.
 app.get('/reorder', requireUser, (req, res) => {
+  // The digest only lists items that already carry a minimum, so the screen needs its own way
+  // to give an item one: without it a pharmacy starting from nothing could never set a point,
+  // because nothing is below a minimum that was never set.
+  const q = String(req.query.q ?? '').trim();
+  const like = `%${q}%`;
+  const items = db
+    .prepare(
+      `SELECT i.id, i.name_ar, i.name_en, i.barcode, i.reorder_min, i.reorder_qty,
+              COALESCE((SELECT SUM(b.qty_on_hand) FROM batches b WHERE b.item_id = i.id), 0) AS on_hand
+         FROM items i
+        WHERE ? = '' OR i.name_en LIKE ? OR i.name_ar LIKE ? OR i.barcode LIKE ?
+        ORDER BY i.name_en LIMIT 40`
+    )
+    .all(q, like, like, like);
   res.render('reorder', {
     lines: reorder.digest(db),
+    items,
+    q,
     emailTo: getSetting('reorder_email_to', ''),
     saved: req.query.saved === '1',
     error: req.query.error ?? null,
