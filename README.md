@@ -12,14 +12,24 @@ Node 20+, Express, EJS, vanilla JS, better-sqlite3 in WAL mode, no front-end bui
 
 ```bash
 npm install
-npm run migrate     # creates data/pharmacy.db
-npm run seed        # staff codes and two demo suppliers
-npm start           # http://localhost:3000
-npm test            # 57 tests, node:test, no extra runner
+npm run demo        # builds data/demo.db with a day of a pharmacy's life in it
+DB_FILE=data/demo.db npm start   # http://localhost:3000
+npm test            # 108 tests, node:test, no extra runner
 npm run recompute   # compare every batch total with its ledger and report drift
 ```
 
-Staff codes after seeding: `1001` owner (PIN `1234`), `1002` pharmacist (`2345`), `1003` purchasing (`3456`).
+For an empty database instead of the demo: `npm run migrate && npm run seed`.
+
+Staff codes: `1001` owner (PIN `1234`), `1002` pharmacist (`2345`), `1003` purchasing (`3456`).
+
+`npm run demo` goes through the same services the screens use, so nothing in the demo file is a
+row a real transaction would not have written. It contains: two distributors' invoices (one from
+five months ago carrying stock that has since expired, one from this month); a day at the counter
+with a cash sale, a credit sale paid in full, one paid partly, a delivery and a return; a hold; a
+closed count that found one batch short and one long, charged to the shift; a claim sent to the
+distributor with one line refused and a credit note against the rest, and a second claim still in
+draft; a payment to the distributor; reorder points on three items; and a configured receipt. It
+rebuilds the file from scratch every time it runs.
 
 ## What phase 1 does
 

@@ -9,7 +9,8 @@
     "migrate": "node src/migrate.js",
     "seed": "node src/seed.js",
     "recompute": "node src/services/recompute.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.js"
   },
   "engines": {
     "node": ">=20"
