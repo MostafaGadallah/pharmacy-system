@@ -1,0 +1,65 @@
+<%- include('partials/head', { title: 'بيع ' + sale.id }) %>
+<h1>بيع <%= sale.id %></h1>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">الإجمالي</div><div class="n num"><%= money(sale.total_piasters) %></div></div>
+  <div class="card"><div class="l">خصم</div><div class="n num"><%= money(sale.discount_piasters) %> (<%= (sale.discount_bp/100) %>%)</div></div>
+  <div class="card"><div class="l">التكلفة</div><div class="n num"><%= money(sale.cost_piasters) %></div></div>
+  <div class="card"><div class="l">الهامش</div><div class="n num"><%= money(sale.margin_piasters) %></div></div>
+</div>
+<p class="muted">
+  <%= {walk_in:'زيارة للفرع', phone:'تليفون', delivery:'دليفري'}[sale.source] || sale.source %> ·
+  <%= {completed:'مكتملة', pending:'منتظرة', out_for_delivery:'مع المندوب', delivered:'اتسلمت', cancelled:'ملغية'}[sale.status] || sale.status %> ·
+  العميل <%= sale.customer_name || 'بدون' %> · الدفع <%= sale.payment_method %>
+  <% if (sale.address_text) { %> · العنوان <%= sale.address_text %><% } %>
+</p>
+
+<div class="scroll"><table>
+<tr><th>#</th><th>الصنف</th><th>كمية</th><th>مرتجع</th><th>سعر</th><th>خصم</th><th>صافي</th><th>تكلفة</th><th>هامش</th></tr>
+<% lines.forEach(function(l, i){ %>
+<tr><td class="num"><%= i+1 %></td><td><%= l.name_ar || l.name_en %></td><td class="num"><%= l.qty %></td><td class="num"><%= l.returned_qty %></td>
+<td class="num"><%= money(l.unit_price_piasters) %></td><td class="num"><%= money(l.discount_piasters) %></td><td class="num"><%= money(l.net_piasters) %></td>
+<td class="num"><%= money(l.cost_piasters) %></td><td class="num"><%= money(l.margin_piasters) %></td></tr><% }) %>
+</table></div>
+
+<h2>من أنهي تشغيلة</h2>
+<div class="scroll"><table>
+<tr><th>سطر</th><th>تشغيلة</th><th>انتهاء</th><th>كمية</th><th>مرتجع</th><th>تكلفة الوحدة</th></tr>
+<% allocations.forEach(function(a){ %><tr><td class="num"><%= a.sale_line_id %></td><td><%= a.batch_no %></td><td class="num"><%= a.expiry_month %></td><td class="num"><%= a.qty %></td><td class="num"><%= a.returned_qty %></td><td class="num"><%= money(a.unit_cost_piasters) %></td></tr><% }) %>
+</table></div>
+
+<% if (sale.status !== 'cancelled' && lines.some(function(l){ return l.returned_qty < l.qty; })) { %>
+<h2>مرتجع عميل</h2>
+<form method="post" action="/sales/<%= sale.id %>/returns" class="invoice">
+  <% lines.forEach(function(l, i){ if (l.returned_qty >= l.qty) return; %>
+  <div class="grid">
+    <label><%= l.name_ar || l.name_en %> (اتبيع <%= l.qty %>، اترجع <%= l.returned_qty %>)
+      <input type="hidden" name="line_id" value="<%= l.id %>">
+      <input name="line_qty" inputmode="numeric" placeholder="كمية المرتجع">
+    </label>
+  </div>
+  <% }) %>
+  <div class="grid" style="margin-top:8px"><label>السبب<input name="reason" placeholder="اختياري"></label></div>
+  <div class="row"><button>تسجيل المرتجع</button></div>
+</form>
+<% } %>
+
+<% if (sale.source === 'delivery' && sale.status !== 'cancelled' && sale.status !== 'delivered') { %>
+<h2>حالة الدليفري</h2>
+<div class="row">
+  <% if (sale.status === 'pending') { %>
+  <form method="post" action="/sales/<%= sale.id %>/status"><input type="hidden" name="status" value="out_for_delivery"><button>خرج مع المندوب</button></form>
+  <% } %>
+  <% if (sale.status === 'out_for_delivery') { %>
+  <form method="post" action="/sales/<%= sale.id %>/status"><input type="hidden" name="status" value="delivered"><button>اتسلمت</button></form>
+  <% } %>
+  <form method="post" action="/sales/<%= sale.id %>/status"><input type="hidden" name="status" value="cancelled"><button class="ghost">إلغاء وإرجاع المخزون</button></form>
+</div>
+<% } %>
+
+<% if (returns.length) { %>
+<h2>المرتجعات المسجلة</h2>
+<div class="scroll"><table><tr><th>#</th><th>التاريخ</th><th>القيمة</th><th>السبب</th></tr>
+<% returns.forEach(function(r){ %><tr><td class="num"><%= r.id %></td><td class="num"><%= r.occurred_at.slice(0,16).replace('T',' ') %></td><td class="num"><%= money(r.refund_piasters) %></td><td><%= r.reason || '' %></td></tr><% }) %>
+</table></div>
+<% } %>
+<%- include('partials/foot') %>

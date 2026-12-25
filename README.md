@@ -2,7 +2,7 @@
 
 An expired-stock register and returns ledger for Egyptian pharmacies. It sits beside the pharmacy's existing POS: it owns the batches, the purchase invoices behind them, and the paper and money around expired stock, as required by EDA decree 715/2026.
 
-Status: phase 1 of the plan (receiving, batches, the stock ledger). Selling, the register, claims and the AI extraction come in later phases.
+Status: phase 2 (receiving, batches, the ledger, and the till). The register, claims and the AI extraction come in later phases.
 
 ## Stack
 
@@ -15,7 +15,7 @@ npm install
 npm run migrate     # creates data/pharmacy.db
 npm run seed        # staff codes and two demo suppliers
 npm start           # http://localhost:3000
-npm test            # 20 tests, node:test, no extra runner
+npm test            # 34 tests, node:test, no extra runner
 npm run recompute   # compare every batch total with its ledger and report drift
 ```
 
@@ -43,3 +43,29 @@ Staff codes after seeding: `1001` owner (PIN `1234`), `1002` pharmacist (`2345`)
 ## Not in phase 1
 
 Selling on the counter, customer returns, stock counts, the expiry register, claims, credit notes, the AI extraction, EPTTS integration, offline mode, multi-branch.
+
+## Direction from his 25 December review
+
+These were added after phase 1 and are carried by later phases, not this one:
+
+- Desktop first. The counter is designed at 1280 and up, keyboard first, and a sale must be completable without a mouse. The phone is a read-only dashboard for the owner, not a second till.
+- Barcode at the till: a focused input, the scanner types the code, the item resolves, and the quantity available across batches shows before the line is added.
+- Order source on every sale: walk-in, phone, or delivery. Delivery carries an address and its own status.
+- Margin per line and per invoice, from the batch cost of the units actually taken, frozen on the line at sale time.
+- Customer discounts: a percentage on the customer record, applied at the till, visible on the invoice.
+- Annual subscriptions: deferred. Two readings to settle with him first (a yearly fee that buys a discount, or a monthly chronic-medication delivery subscription). Nothing is built until he answers.
+
+The palette in phase 1 came from another project and is not his choice. It is provisional until the till screens are designed with him.
+
+## What phase 2 adds: the till
+
+- A counter screen at 1280 and up, two columns, built for the keyboard: `F2` barcode, `F3` quantity, `F4` customer, `F5` source, `F7` camera, `F9` pay, `Esc` clear, `Alt`+`1..7` between screens, `F1` for the full list. Every screen in the phase works without a mouse.
+- Barcode input that also accepts a camera scan. Both paths call the same lookup, and the camera path says so plainly when the browser has no BarcodeDetector or the camera is refused, instead of failing silently.
+- A scan shows the item, its price and the on-hand split by batch with the earliest expiry first, before the line is added.
+- Order source: walk-in or phone completes at payment; delivery needs an address, starts as pending, and moves pending → out for delivery → delivered, or is cancelled with the stock returned.
+- Customer discounts from the customer record, capped by the role at the till (owner 100%, pharmacist 15%, purchasing 0), visible on the line and the invoice.
+- Margin per line and per invoice, frozen from the batches the sale actually consumed, so it does not move when prices change later.
+- Customer returns that go back to the batches they came from, in the order they were taken, and restock or not.
+- A shift opens at login and closes at logout; sales, returns and claims carry it.
+
+Decisions phase 2 settled: the quote endpoint is authoritative and the till renders its numbers, so the screen never disagrees with the ledger; a role cap limits a customer discount rather than blocking the sale; the camera path is best effort and never blocks the counter.

@@ -7,6 +7,8 @@ const { migrate } = require('./migrate');
 const { seed } = require('./seed');
 const { ingestInvoice } = require('./services/invoices');
 const { report: driftReport } = require('./services/recompute');
+const { resolveBarcode, recordSale, recordReturn, cancelSale, updateDeliveryStatus } = require('./services/sales');
+const { openShift, closeShift } = require('./services/shifts');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
 
@@ -18,6 +20,7 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 app.use(express.urlencoded({ extended: false }));
+app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use((req, res, next) => {
@@ -39,6 +42,11 @@ function requireUser(req, res, next) {
   next();
 }
 
+function requireUserApi(req, res, next) {
+  if (!req.user) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  next();
+}
+
 app.get('/login', (req, res) => res.render('login', { error: null }));
 
 app.post('/login', (req, res) => {
@@ -46,12 +54,15 @@ app.post('/login', (req, res) => {
   if (!user || !auth.verifyPin(req.body.pin ?? '', user.pin_hash)) {
     return res.status(401).render('login', { error: 'الكود أو الرقم السري غلط' });
   }
+  openShift(db, user.id);
   const sid = auth.createSession(user.id);
   res.setHeader('Set-Cookie', `sid=${sid}; HttpOnly; SameSite=Lax; Path=/`);
-  res.redirect('/');
+  res.redirect('/till');
 });
 
 app.post('/logout', (req, res) => {
+  const shift = req.user ? db.prepare('SELECT id FROM shifts WHERE user_id = ? AND closed_at IS NULL').get(req.user.id) : null;
+  if (shift) closeShift(db, shift.id);
   auth.destroySession(req.sid);
   res.setHeader('Set-Cookie', 'sid=; Max-Age=0; Path=/');
   res.redirect('/login');
@@ -63,10 +74,14 @@ app.get('/', requireUser, (req, res) => {
     suppliers: db.prepare('SELECT COUNT(*) AS n FROM suppliers').get().n,
     invoices: db.prepare('SELECT COUNT(*) AS n FROM purchase_invoices').get().n,
     batches: db.prepare('SELECT COUNT(*) AS n FROM batches WHERE qty_on_hand > 0').get().n,
+    salesToday: db.prepare("SELECT COUNT(*) AS n FROM sales WHERE substr(occurred_at,1,10) = ?").get(new Date().toISOString().slice(0, 10)).n,
   };
   const stock = db
     .prepare('SELECT COALESCE(SUM(qty_on_hand * unit_cost_piasters + cost_remainder_piasters), 0) AS v FROM batches WHERE qty_on_hand > 0')
     .get().v;
+  const today = db
+    .prepare("SELECT COALESCE(SUM(total_piasters),0) AS t, COALESCE(SUM(margin_piasters),0) AS m FROM sales WHERE substr(occurred_at,1,10) = ? AND status <> 'cancelled'")
+    .get(new Date().toISOString().slice(0, 10));
   const invoices = db
     .prepare(
       `SELECT i.id, i.invoice_no, i.invoice_date, i.total_piasters, s.name AS supplier
@@ -83,7 +98,132 @@ app.get('/', requireUser, (req, res) => {
     )
     .all();
   const drift = driftReport(db);
-  res.render('dashboard', { counts, stock, invoices, expiring, drift });
+  res.render('dashboard', { counts, stock, today, invoices, expiring, drift });
+});
+
+app.get('/till', requireUser, (req, res) => {
+  const customers = db.prepare('SELECT id, name, phone, discount_bp FROM customers ORDER BY name').all();
+  const shift = db.prepare('SELECT * FROM shifts WHERE user_id = ? AND closed_at IS NULL').get(req.user.id);
+  res.render('till', { customers, shift });
+});
+
+app.post('/api/till/scan', requireUserApi, (req, res) => {
+  const found = resolveBarcode(db, req.body.code);
+  if (!found) return res.status(404).json({ ok: false, error: 'item_not_found' });
+  res.json({ ok: true, ...found });
+});
+
+app.post('/api/till/quote', requireUserApi, (req, res) => {
+  try {
+    const { quoteSale } = require('./services/sales');
+    const quote = quoteSale(db, { lines: req.body.lines, customerId: req.body.customerId ? Number(req.body.customerId) : null, role: req.user.role });
+    res.json({ ok: true, lines: quote.lines, totals: quote.totals });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/till/sale', requireUserApi, (req, res) => {
+  try {
+    const shift = openShift(db, req.user.id);
+    const result = recordSale(db, {
+      lines: req.body.lines,
+      customerId: req.body.customerId ? Number(req.body.customerId) : null,
+      source: req.body.source,
+      address: req.body.address,
+      paymentMethod: req.body.paymentMethod,
+      userId: req.user.id,
+      shiftId: shift.id,
+      role: req.user.role,
+    });
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.get('/sales', requireUser, (req, res) => {
+  const sales = db
+    .prepare(
+      `SELECT s.*, c.name AS customer_name, (SELECT COUNT(*) FROM sale_lines l WHERE l.sale_id = s.id) AS lines
+         FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+        ORDER BY s.id DESC LIMIT 100`
+    )
+    .all();
+  res.render('sales', { sales });
+});
+
+app.get('/sales/:id', requireUser, (req, res) => {
+  const sale = db
+    .prepare('SELECT s.*, c.name AS customer_name, c.discount_bp AS customer_discount_bp FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ?')
+    .get(Number(req.params.id));
+  if (!sale) return res.status(404).send('not found');
+  const lines = db
+    .prepare(
+      `SELECT l.*, i.name_en, i.name_ar FROM sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = ? ORDER BY l.id`
+    )
+    .all(sale.id);
+  const allocations = db
+    .prepare(
+      `SELECT a.*, b.batch_no, b.expiry_month FROM batch_allocations a JOIN batches b ON b.id = a.batch_id
+        WHERE a.sale_line_id IN (SELECT id FROM sale_lines WHERE sale_id = ?) ORDER BY a.id`
+    )
+    .all(sale.id);
+  const returns = db.prepare('SELECT * FROM customer_returns WHERE sale_id = ? ORDER BY id').all(sale.id);
+  res.render('sale', { sale, lines, allocations, returns });
+});
+
+app.post('/sales/:id/returns', requireUser, (req, res) => {
+  const saleId = Number(req.params.id);
+  try {
+    const lineIds = [].concat(req.body.line_id ?? []);
+    const qtys = [].concat(req.body.line_qty ?? []);
+    const items = lineIds
+      .map((id, i) => ({ saleLineId: Number(id), qty: Number(qtys[i]), restock: true }))
+      .filter((item) => item.qty > 0);
+    recordReturn(db, { saleId, items, userId: req.user.id, reason: req.body.reason ?? null });
+    res.redirect(`/sales/${saleId}`);
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/sales/${saleId}">رجوع</a></p>`);
+  }
+});
+
+app.post('/sales/:id/status', requireUser, (req, res) => {
+  const saleId = Number(req.params.id);
+  try {
+    if (req.body.status === 'cancelled') cancelSale(db, saleId, req.user.id);
+    else updateDeliveryStatus(db, saleId, String(req.body.status), req.user.id);
+    res.redirect(`/sales/${saleId}`);
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/sales/${saleId}">رجوع</a></p>`);
+  }
+});
+
+app.get('/customers', requireUser, (req, res) => {
+  const customers = db
+    .prepare(
+      `SELECT c.*, (SELECT COUNT(*) FROM sales s WHERE s.customer_id = c.id) AS sales_count,
+              (SELECT COALESCE(SUM(total_piasters),0) FROM sales s WHERE s.customer_id = c.id AND s.status <> 'cancelled') AS total_piasters
+         FROM customers c ORDER BY c.name`
+    )
+    .all();
+  res.render('customers', { customers, error: null });
+});
+
+app.post('/customers', requireUser, (req, res) => {
+  try {
+    const name = String(req.body.name ?? '').trim();
+    if (!name) throw new Error('الاسم مطلوب');
+    const bp = Math.round(Number(req.body.discount_percent ?? 0) * 100);
+    if (!Number.isInteger(bp) || bp < 0 || bp > 10000) throw new Error('نسبة الخصم غلط');
+    db.prepare('INSERT INTO customers (name, phone, discount_bp, notes, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(name, String(req.body.phone ?? '').trim() || null, bp, String(req.body.notes ?? '').trim() || null, new Date().toISOString());
+    audit(db, { userId: req.user.id, action: 'customer.created', entity: 'customer', entityId: null, after: { name, discount_bp: bp } });
+    res.redirect('/customers');
+  } catch (error) {
+    const customers = db.prepare('SELECT c.*, 0 AS sales_count, 0 AS total_piasters FROM customers c ORDER BY c.name').all();
+    res.status(400).render('customers', { customers, error: error.message });
+  }
 });
 
 app.get('/invoices', requireUser, (req, res) => {

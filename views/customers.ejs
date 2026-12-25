@@ -1,0 +1,20 @@
+<%- include('partials/head', { title: 'العملاء' }) %>
+<h1>العملاء</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<form method="post" action="/customers" class="invoice" style="margin-bottom:14px">
+  <div class="grid">
+    <label>الاسم<input name="name" required></label>
+    <label>التليفون<input name="phone" inputmode="tel"></label>
+    <label>خصم %<input name="discount_percent" inputmode="decimal" value="0"></label>
+    <label>ملاحظات<input name="notes"></label>
+  </div>
+  <div class="row"><button>إضافة عميل</button></div>
+</form>
+<div class="scroll"><table>
+<tr><th>#</th><th>الاسم</th><th>التليفون</th><th>الخصم</th><th>مبيعات</th><th>إجمالي</th></tr>
+<% customers.forEach(function(c){ %>
+<tr><td class="num"><%= c.id %></td><td><%= c.name %></td><td class="num"><%= c.phone || '' %></td>
+<td class="num"><%= (c.discount_bp/100) %>%</td><td class="num"><%= c.sales_count %></td><td class="num"><%= money(c.total_piasters) %></td></tr>
+<% }) %>
+</table></div>
+<%- include('partials/foot') %>
