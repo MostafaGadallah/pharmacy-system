@@ -14,6 +14,7 @@ const counts = require('./services/counts');
 const receipt = require('./services/receipt');
 const credit = require('./services/credit');
 const reorder = require('./services/reorder');
+const claims = require('./services/claims');
 const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
@@ -497,6 +498,120 @@ app.post('/reorder/points', requireUser, (req, res) => {
   } catch (error) {
     const messages = { reorder_min_invalid: 'الحد الأدنى غلط', reorder_qty_invalid: 'كمية الطلب غلط', item_not_found: 'الصنف مش موجود' };
     res.redirect('/reorder?error=' + encodeURIComponent(messages[error.message] ?? error.message));
+  }
+});
+
+// Claims: the paper sent to a distributor for expired stock, with the two decree clocks on
+// the page rather than in someone's head.
+app.get('/claims', requireUser, (req, res) => {
+  const month = new Date().toISOString().slice(0, 7);
+  const suppliers = db.prepare('SELECT * FROM suppliers ORDER BY name').all();
+  res.render('claims', {
+    claims: claims.listClaims(db),
+    suppliers,
+    budgets: suppliers.map((s) => ({ supplier: s, ...claims.budget(db, s.id, month) })),
+    month,
+    error: req.query.error ?? null,
+  });
+});
+
+app.get('/claims/new', requireUser, (req, res) => {
+  const supplierId = Number(req.query.supplier_id ?? 0);
+  const suppliers = db.prepare('SELECT * FROM suppliers ORDER BY name').all();
+  const supplier = suppliers.find((s) => s.id === supplierId) ?? suppliers[0];
+  if (!supplier) return res.status(404).send('مفيش موردين');
+  const month = new Date().toISOString().slice(0, 7);
+  // Only batches that are expired and still on the shelf can be claimed, and only from this
+  // supplier's own invoices.
+  const batches = db
+    .prepare(
+      `SELECT b.*, i.name_ar, i.name_en FROM batches b JOIN items i ON i.id = b.item_id
+        WHERE b.supplier_id = ? AND b.qty_on_hand > 0 AND b.expiry_month <= ?
+        ORDER BY b.expiry_month, i.name_en`
+    )
+    .all(supplier.id, month);
+  res.render('claim_new', {
+    supplier,
+    suppliers,
+    batches,
+    budget: claims.budget(db, supplier.id, month),
+    month,
+    error: req.query.error ?? null,
+  });
+});
+
+app.post('/claims', requireUser, (req, res) => {
+  const supplierId = Number(req.body.supplier_id);
+  try {
+    const batchIds = [].concat(req.body.batch_id ?? []);
+    const quantities = [].concat(req.body.qty ?? []);
+    const lines = batchIds
+      .map((id, i) => ({ batchId: Number(id), qty: Number(quantities[i] ?? 0) }))
+      .filter((l) => Number.isInteger(l.qty) && l.qty > 0);
+    const claim = claims.createClaim(db, {
+      supplierId,
+      lines,
+      userId: req.user.id,
+      note: String(req.body.note ?? '').trim() || null,
+      budgetOverrideNote: String(req.body.budget_override_note ?? '').trim() || null,
+    });
+    res.redirect(`/claims/${claim.id}`);
+  } catch (error) {
+    const messages = {
+      claim_exceeds_budget: 'المطالبة أكبر من سقف ٣٪ للشهر ده — محتاج سبب للتجاوز',
+      claim_lines_empty: 'اختار صنف واحد على الأقل',
+      claim_qty_exceeds_stock: 'الكمية أكبر من الموجود',
+      batch_not_from_supplier: 'الدفعة مش من المورد ده',
+    };
+    res.redirect(`/claims/new?supplier_id=${supplierId}&error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
+  }
+});
+
+app.get('/claims/:id', requireUser, (req, res) => {
+  try {
+    const claim = claims.getClaim(db, Number(req.params.id));
+    res.render('claim', { claim, saved: req.query.saved === '1', error: req.query.error ?? null });
+  } catch {
+    res.status(404).send('المطالبة مش موجودة');
+  }
+});
+
+app.post('/claims/:id/send', requireUser, (req, res) => {
+  try {
+    claims.sendClaim(db, { claimId: Number(req.params.id), userId: req.user.id });
+    res.redirect(`/claims/${req.params.id}?saved=1`);
+  } catch (error) {
+    res.redirect(`/claims/${req.params.id}?error=${encodeURIComponent(error.message)}`);
+  }
+});
+
+app.post('/claims/lines/:lineId/reject', requireUser, (req, res) => {
+  try {
+    const updated = claims.rejectLine(db, {
+      lineId: Number(req.params.lineId),
+      qty: Number(req.body.qty),
+      reason: String(req.body.reason ?? '').trim() || null,
+      userId: req.user.id,
+    });
+    res.redirect(`/claims/${updated.id}?saved=1`);
+  } catch (error) {
+    const messages = { reject_exceeds_line: 'الكمية المرفوضة أكبر من كمية السطر' };
+    res.redirect(`/claims?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
+  }
+});
+
+app.post('/claims/:id/credit-notes', requireUser, (req, res) => {
+  try {
+    claims.addCreditNote(db, {
+      claimId: Number(req.params.id),
+      noteNo: String(req.body.note_no ?? '').trim() || null,
+      amountPiasters: Math.round(Number(req.body.amount ?? 0) * 100),
+      userId: req.user.id,
+    });
+    res.redirect(`/claims/${req.params.id}?saved=1`);
+  } catch (error) {
+    const messages = { credit_note_exceeds_outstanding: 'المبلغ أكبر من المتبقي على المطالبة', credit_note_amount_invalid: 'المبلغ غلط' };
+    res.redirect(`/claims/${req.params.id}?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
   }
 });
 

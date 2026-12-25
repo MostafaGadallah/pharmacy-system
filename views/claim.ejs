@@ -1,0 +1,52 @@
+<%- include('partials/head', { title: 'مطالبة ' + claim.claim_no }) %>
+<h1>مطالبة <%= claim.claim_no %> <span class="muted" style="font-size:14px"><%= claim.supplier_name %> · <%= {draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصمت', closed:'مقفولة'}[claim.status] || claim.status %></span></h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">قيمة المطالبة</div><div class="n num"><%= money(claim.total_piasters) %></div></div>
+  <div class="card"><div class="l">مرفوض</div><div class="n num"><%= money(claim.rejectedValue) %></div></div>
+  <div class="card"><div class="l">اتخصم</div><div class="n num"><%= money(claim.credited) %></div></div>
+  <div class="card"><div class="l">المتبقي</div><div class="n num"><%= money(claim.outstanding) %></div></div>
+</div>
+<p class="muted">الطلب قبل <%= dt(claim.request_due_at) %><%= claim.sent_at ? ' · اتبعتت ' + dt(claim.sent_at) : ' · لسه ما اتبعتتش' %><%= claim.collection_due_at ? ' · الاستلام قبل ' + dt(claim.collection_due_at) : '' %></p>
+<% if (claim.budget_override_note) { %><p class="muted">تجاوز السقف: <%= claim.budget_override_note %></p><% } %>
+
+<div class="scroll"><table>
+  <thead><tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>كمية</th><th>تكلفة</th><th>القيمة</th><th>مرفوض</th><th>رفض سطر</th></tr></thead>
+  <% claim.lines.forEach(function(l){ %>
+  <tr>
+    <td><%= l.name_ar || l.name_en %></td>
+    <td><%= l.batch_no %></td>
+    <td class="num"><%= l.expiry_month %></td>
+    <td class="num"><%= l.qty %></td>
+    <td class="num"><%= money(l.unit_cost_piasters) %></td>
+    <td class="num"><%= money(l.amount_piasters) %></td>
+    <td class="num"><%= l.rejected_qty ? l.rejected_qty + (l.reject_reason ? ' — ' + l.reject_reason : '') : '—' %></td>
+    <td>
+      <% if (l.rejected_qty < l.qty) { %>
+      <form method="post" action="/claims/lines/<%= l.id %>/reject" class="row" style="margin:0;gap:6px">
+        <input name="qty" inputmode="numeric" placeholder="كمية" style="width:80px" required>
+        <input name="reason" placeholder="السبب" style="width:150px">
+        <button class="ghost">رفض</button>
+      </form>
+      <% } else { %><span class="muted">اترفض بالكامل</span><% } %>
+    </td>
+  </tr>
+  <% }) %>
+</table></div>
+
+<% if (claim.status === 'draft') { %>
+<h2>إرسال للموزع</h2>
+<form method="post" action="/claims/<%= claim.id %>/send">
+  <div class="row"><button>اتبعتت للموزع</button><span class="muted">بيبدأ عدّاد الـ ١٥ يوم للاستلام.</span></div>
+</form>
+<% } %>
+
+<h2>إشعار خصم (credit note)</h2>
+<form method="post" action="/claims/<%= claim.id %>/credit-notes" class="row" style="gap:8px">
+  <input name="note_no" placeholder="رقم الإشعار" style="width:180px">
+  <input name="amount" inputmode="decimal" placeholder="المبلغ" style="width:140px" required>
+  <button>تسجيل</button>
+  <span class="muted">المتبقي <%= money(claim.outstanding) %>.</span>
+</form>
+<%- include('partials/foot') %>

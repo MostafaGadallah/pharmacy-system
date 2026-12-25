@@ -1,0 +1,39 @@
+<%- include('partials/head', { title: 'مطالبة جديدة' }) %>
+<h1>مطالبة جديدة · <%= supplier.name %></h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">سقف ٣٪ لمشتريات <%= month %></div><div class="n num"><%= money(budget.cap) %></div></div>
+  <div class="card"><div class="l">المستخدم</div><div class="n num"><%= money(budget.used) %></div></div>
+  <div class="card"><div class="l">الباقي</div><div class="n num"><%= money(budget.remaining) %></div></div>
+</div>
+<form method="get" action="/claims/new" style="margin-bottom:10px">
+  <label style="display:inline-block">المورد
+    <select name="supplier_id" onchange="this.form.submit()" style="width:260px">
+      <% suppliers.forEach(function(s){ %><option value="<%= s.id %>" <%= s.id === supplier.id ? 'selected' : '' %>><%= s.name %></option><% }) %>
+    </select>
+  </label>
+</form>
+<% if (!batches.length) { %>
+  <p class="muted">مفيش دفعات منتهية على الرف من المورد ده.</p>
+<% } else { %>
+<form method="post" action="/claims" class="invoice">
+  <input type="hidden" name="supplier_id" value="<%= supplier.id %>">
+  <div class="scroll"><table>
+    <thead><tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>على الرف</th><th>تكلفة الوحدة</th><th>الكمية للمطالبة</th></tr></thead>
+    <% batches.forEach(function(b){ %>
+    <tr>
+      <td><%= b.name_ar || b.name_en %></td>
+      <td><%= b.batch_no %></td>
+      <td class="num"><%= b.expiry_month %></td>
+      <td class="num"><%= b.qty_on_hand %></td>
+      <td class="num"><%= money(b.unit_cost_piasters) %></td>
+      <td><input type="hidden" name="batch_id" value="<%= b.id %>"><input name="qty" inputmode="numeric" placeholder="0" style="width:90px"></td>
+    </tr>
+    <% }) %>
+  </table></div>
+  <label style="margin-top:10px">سبب التجاوز لو المطالبة فوق السقف<input name="budget_override_note" placeholder="مثال: المخزون منتهي والموزع وافق"></label>
+  <label style="margin-top:8px">ملاحظة<input name="note"></label>
+  <div class="row"><button>إنشاء المطالبة</button><span class="muted">السطر الفاضي مش داخل في المطالبة.</span></div>
+</form>
+<% } %>
+<%- include('partials/foot') %>
