@@ -1,0 +1,38 @@
+<%- include('partials/head', { title: 'الطلب' }) %>
+<h1>الطلب</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
+<p class="muted">قايمة واحدة بالأصناف اللي وصلت للحد الأدنى أو أقل، ومعاها المتاح فعليًا (المخزون ناقص المحجوز) والكمية المقترحة. البريد مش مظبوط لسه: محتاج مسار إرسال، والعنوان مكانه في الإعدادات.</p>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">أصناف محتاجة طلب</div><div class="n num"><%= lines.length %></div></div>
+  <div class="card"><div class="l">إجمالي الكمية المقترحة</div><div class="n num"><%= lines.reduce(function(a, l){ return a + l.suggested_qty; }, 0) %></div></div>
+  <div class="card"><div class="l">العنوان المسجل</div><div class="n" style="font-size:14px"><%= emailTo || '—' %></div></div>
+</div>
+<% if (!lines.length) { %>
+  <p>مفيش صنف تحت الحد الأدنى. حدد الحد الأدنى لكل صنف من الجدول تحت.</p>
+<% } else { %>
+<div class="scroll"><table>
+  <tr><th>الصنف</th><th>المتاح</th><th>الحد الأدنى</th><th>مبيعات ٣٠ يوم</th><th>تغطية (يوم)</th><th>اطلب</th><th>تعديل النقاط</th></tr>
+  <% lines.forEach(function(l){ %>
+  <tr>
+    <td><%= l.name_ar || l.name_en %><div class="muted" style="font-size:12px"><%= l.barcode || '' %></div></td>
+    <td class="num"><strong><%= l.on_hand %></strong></td>
+    <td class="num"><%= l.minimum %></td>
+    <td class="num"><%= l.sold_window %></td>
+    <td class="num"><%= l.days_cover === null ? '—' : l.days_cover %></td>
+    <td class="num"><strong><%= l.suggested_qty %></strong></td>
+    <td>
+      <form method="post" action="/reorder/points" class="row" style="margin:0;gap:6px">
+        <input type="hidden" name="item_id" value="<%= l.item_id %>">
+        <input name="reorder_min" inputmode="numeric" placeholder="الحد" style="width:80px" value="<%= l.minimum %>">
+        <input name="reorder_qty" inputmode="numeric" placeholder="الكمية" style="width:90px">
+        <button class="ghost">حفظ</button>
+      </form>
+    </td>
+  </tr>
+  <% }) %>
+</table></div>
+<% } %>
+<h2>تحديد نقاط الطلب</h2>
+<p class="muted">من صفحة <a href="/items">الأصناف</a>؛ كل صنف له حده الأدنى وكمية طلبه، لأن سريع الحركة والصنف الراكد مش ممكن ياخدوا نفس القاعدة.</p>
+<%- include('partials/foot') %>

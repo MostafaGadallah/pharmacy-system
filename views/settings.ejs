@@ -21,6 +21,9 @@
   <div id="logoPreview" style="margin-top:6px"><% if (receipt.pharmacy_logo) { %><img src="<%= receipt.pharmacy_logo %>" alt="" style="max-height:60px"><% } %></div>
   <label style="display:block;font-weight:400;margin-top:4px"><input type="checkbox" id="logoClear" style="width:auto"> امسح اللوجو</label>
 
+  <h2 style="margin-top:18px">الطلب</h2>
+  <label>بريد قايمة الطلب (لسه مش بيتبعت — محتاج مسار إرسال)<input name="reorder_email_to" value="<%= emailTo %>" inputmode="email"></label>
+
   <h2 style="margin-top:18px">الحجز</h2>
   <label>مدة الحجز الافتراضية بالساعات<input name="hold_hours" inputmode="numeric" value="<%= holdHours %>" required></label>
 

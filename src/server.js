@@ -13,6 +13,7 @@ const register = require('./services/register');
 const counts = require('./services/counts');
 const receipt = require('./services/receipt');
 const credit = require('./services/credit');
+const reorder = require('./services/reorder');
 const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
@@ -471,6 +472,34 @@ app.get('/batches', requireUser, (req, res) => {
   res.render('batches', { batches });
 });
 
+// One digest for the purchasing person: what is at or under its minimum, with what is left
+// and what to order. It is a page, not a notification per item. The email copy waits for an
+// outbound mail path to be chosen; the address is already a setting so nothing else changes.
+app.get('/reorder', requireUser, (req, res) => {
+  res.render('reorder', {
+    lines: reorder.digest(db),
+    emailTo: getSetting('reorder_email_to', ''),
+    saved: req.query.saved === '1',
+    error: req.query.error ?? null,
+  });
+});
+
+app.post('/reorder/points', requireUser, (req, res) => {
+  if (!['owner', 'purchasing'].includes(req.user.role)) return res.redirect('/reorder?error=' + encodeURIComponent('نقاط الطلب لصاحب الصيدلية أو المشتريات'));
+  try {
+    reorder.setPoints(db, {
+      itemId: Number(req.body.item_id),
+      reorderMin: req.body.reorder_min,
+      reorderQty: req.body.reorder_qty,
+      userId: req.user.id,
+    });
+    res.redirect('/reorder?saved=1');
+  } catch (error) {
+    const messages = { reorder_min_invalid: 'الحد الأدنى غلط', reorder_qty_invalid: 'كمية الطلب غلط', item_not_found: 'الصنف مش موجود' };
+    res.redirect('/reorder?error=' + encodeURIComponent(messages[error.message] ?? error.message));
+  }
+});
+
 app.get('/items', requireUser, (req, res) => {
   const items = db
     .prepare(
@@ -652,11 +681,11 @@ app.post('/counts/:id/decision', requireUser, (req, res) => {
 });
 
 app.get('/settings', requireUser, (req, res) => {
-  res.render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: req.query.saved === '1', error: null });
+  res.render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), emailTo: getSetting('reorder_email_to', ''), saved: req.query.saved === '1', error: null });
 });
 
 app.post('/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'owner') return res.status(403).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
+  if (req.user.role !== 'owner') return res.status(403).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), emailTo: getSetting('reorder_email_to', ''), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
   const name = String(req.body.pharmacy_name ?? '').trim();
   if (!name) return res.status(400).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: false, error: 'الاسم مطلوب' });
   const hours = Number(req.body.hold_hours ?? 24);
@@ -670,9 +699,10 @@ app.post('/settings', requireUser, (req, res) => {
       logo_must_be_an_image: 'اللوجو لازم يكون صورة',
       logo_too_large: 'اللوجو كبير أوي، خليه أصغر من ٣٠٠ كيلوبايت',
     };
-    return res.status(400).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: false, error: messages[error.message] ?? error.message });
+    return res.status(400).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), emailTo: getSetting('reorder_email_to', ''), saved: false, error: messages[error.message] ?? error.message });
   }
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('hold_hours', String(hours));
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('reorder_email_to', String(req.body.reorder_email_to ?? '').trim());
   res.redirect('/settings?saved=1');
 });
 
