@@ -688,14 +688,23 @@ app.get('/invoices/:id', requireUser, (req, res) => {
 });
 
 app.get('/batches', requireUser, (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  const like = `%${q}%`;
   const batches = db
     .prepare(
       `SELECT b.*, i.name_en, i.name_ar, s.name AS supplier
          FROM batches b JOIN items i ON i.id = b.item_id JOIN suppliers s ON s.id = b.supplier_id
-        ORDER BY b.expiry_month ASC, b.received_at ASC, b.id ASC`
+        WHERE ? = '' OR i.name_en LIKE ? OR i.name_ar LIKE ? OR b.batch_no LIKE ? OR i.barcode LIKE ?
+        ORDER BY b.expiry_month ASC, b.received_at ASC, b.id ASC LIMIT 200`
     )
-    .all();
-  res.render('batches', { batches });
+    .all(q, like, like, like, like);
+  const total = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM batches b JOIN items i ON i.id = b.item_id
+        WHERE ? = '' OR i.name_en LIKE ? OR i.name_ar LIKE ? OR b.batch_no LIKE ? OR i.barcode LIKE ?`
+    )
+    .get(q, like, like, like, like).n;
+  res.render('batches', { batches, q, total });
 });
 
 // One digest for the purchasing person: what is at or under its minimum, with what is left
@@ -904,15 +913,24 @@ app.get('/margin', requireUser, (req, res) => {
   res.render('margin', { month, report: margin.monthMargin(db, month), items: margin.itemMargins(db, month) });
 });
 
+// A pharmacy's catalogue is thousands of items and its shelf is thousands of batches. A page that
+// renders all of them is not a list anyone can use, and it is slow enough to feel broken, so both
+// screens search first and show the first two hundred matches with the real count beside it.
 app.get('/items', requireUser, (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  const like = `%${q}%`;
   const items = db
     .prepare(
-      `SELECT i.*, COALESCE(SUM(b.qty_on_hand), 0) AS on_hand
-         FROM items i LEFT JOIN batches b ON b.item_id = i.id
-        GROUP BY i.id ORDER BY i.name_en`
+      `SELECT i.*, COALESCE((SELECT SUM(b.qty_on_hand) FROM batches b WHERE b.item_id = i.id), 0) AS on_hand
+         FROM items i
+        WHERE ? = '' OR i.name_en LIKE ? OR i.name_ar LIKE ? OR i.barcode LIKE ?
+        ORDER BY i.name_en LIMIT 200`
     )
-    .all();
-  res.render('items', { items });
+    .all(q, like, like, like);
+  const total = db
+    .prepare("SELECT COUNT(*) AS n FROM items WHERE ? = '' OR name_en LIKE ? OR name_ar LIKE ? OR barcode LIKE ?")
+    .get(q, like, like, like).n;
+  res.render('items', { items, q, total });
 });
 
 

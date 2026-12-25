@@ -1,5 +1,10 @@
 <%- include('partials/head', { title: 'الأصناف' }) %>
 <h1>الأصناف</h1>
+<form method="get" action="/items" class="row" style="margin-bottom:10px;gap:8px">
+  <input name="q" value="<%= q %>" placeholder="اسم الصنف أو الباركود" style="width:300px">
+  <button class="ghost">ابحث</button>
+  <span class="muted"><%= total %> صنف<%= total > items.length ? ' — بتشوف ' + items.length : '' %></span>
+</form>
 <div class="scroll"><table>
 <tr><th>#</th><th>الصنف</th><th>الاسم العربي</th><th>الباركود</th><th>الرصيد</th></tr>
 <% items.forEach(function(i){ %>

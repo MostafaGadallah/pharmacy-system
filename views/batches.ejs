@@ -1,6 +1,11 @@
 <%- include('partials/head', { title: 'الدفعات' }) %>
 <h1>الدفعات بترتيب الصلاحية</h1>
-<p class="muted">ده ترتيب FEFO اللي البيع بيمشي عليه: الأقرب انتهاءً الأول، وبعدين الأقدم استلامًا.</p>
+<p class="muted">ده ترتيب FEFO اللي البيع بيمشي عليه: الأقرب انتهاءً الأول، وبعدين الأقدم استلامًا. أول ٢٠٠ نتيجة بس — ابحث لو مش لاقي اللي بتدور عليه.</p>
+<form method="get" action="/batches" class="row" style="margin-bottom:10px;gap:8px">
+  <input name="q" value="<%= q %>" placeholder="اسم الصنف أو التشغيلة أو الباركود" style="width:300px">
+  <button class="ghost">ابحث</button>
+  <span class="muted"><%= total %> دفعة<%= total > batches.length ? ' — بتشوف ' + batches.length : '' %></span>
+</form>
 <div class="scroll"><table>
 <tr><th>#</th><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>المورد</th><th>الرصيد</th><th>تكلفة الوحدة</th><th>الحالة</th></tr>
 <% batches.forEach(function(b){ %>
