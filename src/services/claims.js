@@ -1,7 +1,6 @@
 'use strict';
 
 const { immediate, audit } = require('../db');
-const { postMovement } = require('./ledger');
 
 const CLOCK_DAYS = 15;
 const BUDGET_BP = 300; // 3% of the month's purchases per supplier, decree 715/2026
@@ -171,8 +170,10 @@ function sendClaim(db, { claimId, userId = null, at = null }) {
   });
 }
 
-// A rejection puts the units back: they never left, the distributor refused them. The movement
-// is the record that they are on the shelf again, so the ledger stays the only story of stock.
+// A rejection moves no stock. The units never left the shelf: the distributor refused them, so
+// they are exactly where they were, expired and unsellable. Posting a movement here would add
+// units that already exist, and the register would then disagree with the shelf. The ledger moves
+// only when the boxes physically move, which is a separate action this screen does not perform.
 function rejectLine(db, { lineId, qty, reason = null, userId = null, at = null }) {
   return immediate(db, () => {
     const line = db
@@ -182,18 +183,6 @@ function rejectLine(db, { lineId, qty, reason = null, userId = null, at = null }
     const rejected = Number(qty);
     if (!Number.isInteger(rejected) || rejected <= 0) throw new Error('reject_qty_invalid');
     if (line.rejected_qty + rejected > line.qty) throw new Error('reject_exceeds_line');
-    postMovement(db, {
-      item_id: line.item_id,
-      batch_id: line.batch_id,
-      qty_delta: rejected,
-      type: 'supplier_return',
-      ref_type: 'supplier_claim_line',
-      ref_id: line.id,
-      unit_cost_piasters: line.unit_cost_piasters,
-      occurred_at: at ?? nowIso(),
-      user_id: userId,
-      note: reason,
-    });
     db.prepare('UPDATE supplier_claim_lines SET rejected_qty = rejected_qty + ?, reject_reason = COALESCE(?, reject_reason) WHERE id = ?').run(
       rejected,
       reason,

@@ -7,7 +7,7 @@
   <div class="card"><div class="l">قيمة الفرق بالتكلفة</div><div class="n num"><%= money(summary.varianceCostPiasters) %></div></div>
   <div class="card"><div class="l">قيمة الفرق بسعر البيع</div><div class="n num"><%= money(summary.varianceSalePiasters) %></div></div>
 </div>
-<p class="muted">الفترة من <%= (count.period_start || count.started_at).slice(0,16).replace('T',' ') %> إلى <%= count.period_end ? dt(count.period_end) : 'الآن' %></p>
+<p class="muted">الفترة من <%= dt(count.period_start || count.started_at) %> إلى <%= count.period_end ? dt(count.period_end) : 'الآن' %></p>
 <div class="row"><a href="/counts/<%= count.id %>/report"><button class="ghost">تقرير العجز والمسؤولية</button></a></div>
 
 <% if (count.status === 'open' && !count.cancelled_at) { %>

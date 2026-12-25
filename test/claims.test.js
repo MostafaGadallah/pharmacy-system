@@ -100,14 +100,15 @@ test('claim check: sending starts the collection clock at fifteen days, and only
   assert.throws(() => claims.sendClaim(db, { claimId: claim.id, userId: 1 }), /claim_not_draft/);
 });
 
-test('claim check: a rejected line puts the units back on the shelf and takes them off the claim', () => {
+test('claim check: a rejected line takes the value off the claim and leaves the stock alone', () => {
   const db = makeDb();
   const { batch, supplier } = expiredStock(db, { qty: 10 });
   const claim = claims.createClaim(db, { supplierId: supplier.id, lines: [{ batchId: batch.id, qty: 10 }], userId: 1, budgetOverrideNote: 'x' });
   const before = db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand;
   const line = claim.lines[0];
   const updated = claims.rejectLine(db, { lineId: line.id, qty: 4, reason: 'المندوب رفض', userId: 1 });
-  assert.equal(db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand, before + 4, 'the units never left, so they are back');
+  assert.equal(db.prepare('SELECT qty_on_hand FROM batches WHERE id = ?').get(batch.id).qty_on_hand, before, 'the units never left, so nothing comes back');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE type = 'supplier_return'").get().n, 0, 'a refusal is not a stock movement');
   assert.equal(updated.rejectedValue, 4000);
   assert.equal(updated.outstanding, claim.total_piasters - 4000);
   assert.equal(updated.status, 'partly_accepted');
