@@ -111,6 +111,34 @@ Each of these came out of driving the app as a pharmacist rather than trusting t
 - **Reorder points are set on the reorder screen.** The digest only lists items that already carry a minimum, so the screen has to be able to set the first one.
 - **The margin report is accrual.** Revenue is the sale's net due at the moment of sale; a return takes its revenue in its own month and its cost back only when the units returned to the shelf.
 
+## Reading a supplier's paper (phase 5)
+
+One seam turns paper into lines: `src/services/extraction.js` exposes `extract({ provider, text, supplierId })`, which returns `{ lines, warnings, needsReview }`. A provider is registered with `register(name, fn)`; `providers()` lists what exists, and today that list is exactly `['paste']`.
+
+**The provider contract.** A provider receives `{ text, supplierId }` and returns:
+
+```js
+{
+  lines: [{
+    code, name,            // the supplier's own code and wording, as printed
+    qty, bonus,            // integers, bonus may be 0
+    pricePiasters,         // integer piasters, never a float
+    discountPiasters,      // the line discount, 0 when the paper has none
+    batch, expiry,         // expiry is YYYY-MM
+    confidence,            // 0..1 for THIS LINE's reading
+    missing,               // field names it could not find
+    raw,                   // the source line, shown to the reviewer
+  }],
+  warnings: [string],
+}
+```
+
+A provider that cannot read something returns the line with low confidence and the reason in `missing`. It never guesses and never fills a field it did not read.
+
+**Adding a real provider** (a photo reader, a model) means writing one function that returns that shape and registering it. No provider is registered or called today: reading a photo needs a provider the owner chooses and pays for, and a stub that pretends to read one would be worse than an honest gap. The `paste` provider reads text a person pasted, in three column shapes (8 with a line discount, 7 without, 6 where the price stands in for both); anything else is read loosely at 30% and flagged.
+
+**The rules the screen enforces.** Confidence orders the work and flags doubtful lines; it never stands in for a person. The commit accepts only lines the reviewer ticked, so an unreviewed line cannot become a batch cost. Matching suggests by supplier code, then barcode, then exact name, and says which; it never creates an item, and a new item needs a name the reviewer wrote, because the distributor's wording is not the item's name.
+
 ## Customer credit and the ledger
 
 A customer can owe money: bought for 1,000, paid 800, owes 200. The sale carries `paid_piasters` and `due_piasters`, and the balance of a customer is derived from them, never stored, so it cannot drift. Every payment, including the money handed over at the counter with a credit sale, is a row in `customer_payments`; that is what makes a statement add up.
