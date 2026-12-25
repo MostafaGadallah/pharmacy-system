@@ -100,3 +100,46 @@ test('matching check: an exact name is evidence, not a decision', () => {
   assert.equal(match.item.id, item.id);
   assert.equal(match.by, 'name', 'the screen shows that it matched on the name alone');
 });
+
+test('extraction check: an invoice read from text costs the same as the same invoice typed by hand', () => {
+  const { ingestInvoice } = require('../src/services/invoices');
+  const db = makeDb();
+  const supplier = db.prepare("SELECT * FROM suppliers WHERE code = 'NILE'").get();
+  const text = [
+    'A-101\tAUGMENTIN 1G 14 TAB\t10\t2\t133.20\t13.20\tLOT-0919\t2027-09',
+    'A-102\tVENTOLIN INHALER\t6\t0\t56.00\t0\tLOT-0720\t2027-11',
+  ].join('\n');
+  const parsed = extraction.extract({ text, supplierId: supplier.id }).lines;
+
+  // The route turns a reviewed line into an ingest line exactly this way.
+  const fromText = parsed.map((line) => ({
+    supplierCode: line.code,
+    nameEn: line.name,
+    qty: line.qty,
+    bonusQty: line.bonus,
+    unitPricePiasters: line.pricePiasters,
+    lineDiscountPiasters: line.discountPiasters,
+    batchNo: line.batch,
+    expiryMonth: line.expiry,
+  }));
+  const a = ingestInvoice(db, { supplierId: supplier.id, invoiceNo: 'EX-1', invoiceDate: '2026-12-20', headerDiscountPiasters: 1000, lines: fromText, source: 'manual', userId: 1 });
+
+  // The same invoice, typed the way the manual screen types it.
+  const b = ingestInvoice(db, {
+    supplierId: supplier.id,
+    invoiceNo: 'EX-2',
+    invoiceDate: '2026-12-20',
+    headerDiscountPiasters: 1000,
+    lines: [
+      { supplierCode: 'A-101', nameEn: 'AUGMENTIN 1G 14 TAB', qty: 10, bonusQty: 2, unitPricePiasters: 13320, lineDiscountPiasters: 1320, batchNo: 'LOT-0919', expiryMonth: '2027-09' },
+      { supplierCode: 'A-102', nameEn: 'VENTOLIN INHALER', qty: 6, bonusQty: 0, unitPricePiasters: 5600, lineDiscountPiasters: 0, batchNo: 'LOT-0720', expiryMonth: '2027-11' },
+    ],
+    source: 'manual',
+    userId: 1,
+  });
+
+  const invoice = (id) => db.prepare('SELECT subtotal_piasters, discount_piasters, total_piasters FROM purchase_invoices WHERE id = ?').get(id);
+  assert.deepEqual(invoice(a.invoiceId), invoice(b.invoiceId), 'the two invoices total the same');
+  const lines = (id) => db.prepare('SELECT qty, bonus_qty, unit_price_piasters, line_discount_piasters, net_piasters, unit_cost_piasters FROM purchase_invoice_lines WHERE invoice_id = ? ORDER BY line_no').all(id);
+  assert.deepEqual(lines(a.invoiceId), lines(b.invoiceId), 'line for line, including the bonus units and the cost per unit');
+});

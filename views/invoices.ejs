@@ -1,6 +1,6 @@
 <%- include('partials/head', { title: 'الفواتير' }) %>
 <h1>فواتير الشراء</h1>
-<div class="row"><a href="/invoices/new"><button>فاتورة جديدة</button></a></div>
+<div class="row"><a href="/invoices/new"><button>فاتورة جديدة</button></a><a href="/invoices/extract"><button class="ghost">قراءة فاتورة من نص</button></a></div>
 <div class="scroll"><table>
 <tr><th>#</th><th>المورد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>سطور</th><th>قبل الخصم</th><th>خصم</th><th>الإجمالي</th></tr>
 <% invoices.forEach(function(i){ %>
