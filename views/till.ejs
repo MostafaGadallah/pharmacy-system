@@ -1,0 +1,64 @@
+<%- include('partials/head', { title: 'الكاشير' }) %>
+<h1>الكاشير</h1>
+<div class="till">
+  <div>
+    <div class="card" style="padding:12px">
+      <label for="code">الباركود — امسح أو اكتب الكود ثم Enter</label>
+      <div class="row" style="margin:6px 0 0">
+        <input id="code" name="code" autocomplete="off" style="flex:1;font-size:18px" autofocus>
+        <button type="button" id="camBtn" class="ghost">كاميرا (F7)</button>
+      </div>
+      <div id="lookup" class="muted" style="margin-top:8px">جاهز. امسح أول صنف.</div>
+    </div>
+
+    <div class="scroll" style="margin-top:12px">
+      <table id="cart"><thead><tr><th>#</th><th>الصنف</th><th>كمية</th><th>سعر</th><th>خصم</th><th>صافي</th><th>تكلفة</th><th>هامش</th></tr></thead>
+      <tbody></tbody></table>
+    </div>
+    <div id="totals" class="card" style="margin-top:10px"></div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <label for="customer">العميل (F4)</label>
+      <select id="customer">
+        <option value="">بدون عميل</option>
+        <% customers.forEach(function(c){ %><option value="<%= c.id %>" data-bp="<%= c.discount_bp %>"><%= c.name %><%= c.discount_bp ? ' — خصم ' + (c.discount_bp/100) + '%' : '' %></option><% }) %>
+      </select>
+      <div id="discountNote" class="muted" style="margin-top:6px"></div>
+
+      <label for="source" style="margin-top:10px">مصدر الطلب (F5)</label>
+      <select id="source">
+        <option value="walk_in">زيارة للفرع</option>
+        <option value="phone">تليفون</option>
+        <option value="delivery">دليفري</option>
+      </select>
+
+      <div id="addressWrap" style="display:none;margin-top:8px">
+        <label for="address">العنوان</label>
+        <input id="address" placeholder="العنوان للدليفري">
+      </div>
+
+      <label for="payment" style="margin-top:10px">الدفع</label>
+      <select id="payment"><option value="cash">كاش</option><option value="card">فيزا</option><option value="wallet">محفظة</option></select>
+
+      <div class="row" style="margin-top:14px">
+        <button type="button" id="payBtn" style="flex:1">الدفع (F9)</button>
+        <button type="button" id="clearBtn" class="ghost">تفريغ</button>
+      </div>
+      <div id="payMsg" style="margin-top:8px"></div>
+      <p class="muted" style="margin-top:10px">الوردية <%= shift ? shift.id : '—' %> · <%= user.name %></p>
+    </div>
+  </aside>
+</div>
+
+<dialog id="camDialog" style="border:0;border-radius:12px;padding:12px;max-width:520px;width:92%">
+  <p style="margin:0 0 8px">وجّه الكاميرا على الباركود</p>
+  <video id="camVideo" playsinline muted style="width:100%;border-radius:8px;background:#000"></video>
+  <p id="camStatus" class="muted"></p>
+  <div class="row"><button type="button" id="camClose" class="ghost">إغلاق</button></div>
+</dialog>
+
+<script>window.TILL = { roleCapBp: <%= JSON.stringify({ owner: 10000, pharmacist: 1500, purchasing: 0 }[user.role]) %> };</script>
+<script src="/till.js"></script>
+<%- include('partials/foot') %>
