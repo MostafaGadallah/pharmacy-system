@@ -809,7 +809,10 @@ app.post('/claims/lines/:lineId/reject', requireUser, (req, res) => {
     });
     res.redirect(`/claims/${updated.id}?saved=1`);
   } catch (error) {
-    const messages = { reject_exceeds_line: 'الكمية المرفوضة أكبر من كمية السطر' };
+    const messages = {
+      reject_exceeds_line: 'الكمية المرفوضة أكبر من كمية السطر',
+      reject_reason_required: 'اكتب سبب الرفض — هو اللي الموزع بيتناقش فيه',
+    };
     res.redirect(`/claims?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
   }
 });

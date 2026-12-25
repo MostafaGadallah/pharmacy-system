@@ -57,10 +57,12 @@
   <table style="margin-top:10px">
     <thead><tr>
       <th colspan="2"><%= c.claim_no %> · <%= c.supplier_name %></th>
-      <th>الحالة</th><th><%= STATUS[c.status] || c.status %></th>
-      <th>قيمة المطالبة</th><th dir="ltr"><%= money(c.total_piasters) %></th>
-      <th>آخر ميعاد طلب</th><th><%= typeof dt === "function" ? dt(c.request_due_at) : c.request_due_at %></th>
-      <th>آخر ميعاد استلام</th><th><%= c.collection_due_at ? (typeof dt === "function" ? dt(c.collection_due_at) : c.collection_due_at) : '—' %></th>
+      <th colspan="8" style="font-weight:400;text-align:right">
+        الحالة: <strong><%= STATUS[c.status] || c.status %></strong>
+        · قيمة المطالبة: <strong dir="ltr"><%= money(c.total_piasters) %></strong>
+        · آخر ميعاد طلب: <%= typeof dt === "function" ? dt(c.request_due_at) : c.request_due_at %>
+        · آخر ميعاد استلام: <%= c.collection_due_at ? (typeof dt === "function" ? dt(c.collection_due_at) : c.collection_due_at) : '—' %>
+      </th>
     </tr></thead>
     <tbody>
       <tr><th>التشغيلة</th><th>الصنف</th><th>انتهاء</th><th>الكمية</th><th>تكلفة الوحدة</th><th>القيمة</th><th>المرفوض</th><th>السبب</th><th colspan="2">إشعارات الخصم</th></tr>
@@ -73,7 +75,7 @@
           <td dir="ltr"><%= money(l.unit_cost_piasters) %></td>
           <td dir="ltr"><%= money(l.amount_piasters) %></td>
           <td><%= l.rejected_qty || 0 %></td>
-          <td><%= l.reject_reason || '—' %></td>
+          <td><%= l.rejected_qty ? (l.reject_reason || 'السبب مش متسجل') : '—' %></td>
           <td colspan="2">
             <% if (i === 0) { %>
               <% if (c.creditNotes.length === 0) { %>—<% } %>

@@ -183,6 +183,9 @@ function rejectLine(db, { lineId, qty, reason = null, userId = null, at = null }
     const rejected = Number(qty);
     if (!Number.isInteger(rejected) || rejected <= 0) throw new Error('reject_qty_invalid');
     if (line.rejected_qty + rejected > line.qty) throw new Error('reject_exceeds_line');
+    // The reason is the thing the distributor argues about, so a rejection without one is not a
+    // record: it is a number with no answer behind it.
+    if (!String(reason ?? '').trim()) throw new Error('reject_reason_required');
     db.prepare('UPDATE supplier_claim_lines SET rejected_qty = rejected_qty + ?, reject_reason = COALESCE(?, reject_reason) WHERE id = ?').run(
       rejected,
       reason,

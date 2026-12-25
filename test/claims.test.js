@@ -113,6 +113,7 @@ test('claim check: a rejected line takes the value off the claim and leaves the 
   assert.equal(updated.outstanding, claim.total_piasters - 4000);
   assert.equal(updated.status, 'partly_accepted');
   assert.throws(() => claims.rejectLine(db, { lineId: line.id, qty: 99 }), /reject_exceeds_line/);
+  assert.throws(() => claims.rejectLine(db, { lineId: line.id, qty: 1 }), /reject_reason_required/, 'a rejection without a reason is not a record');
 });
 
 test('claim check: a credit note settles part of a claim and closing it takes the whole outstanding', () => {

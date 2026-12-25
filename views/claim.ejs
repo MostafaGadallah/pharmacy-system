@@ -29,7 +29,7 @@
       <% if (l.rejected_qty < l.qty) { %>
       <form method="post" action="/claims/lines/<%= l.id %>/reject" class="row" style="margin:0;gap:6px">
         <input name="qty" inputmode="numeric" placeholder="كمية" style="width:80px" required>
-        <input name="reason" placeholder="السبب" style="width:150px">
+        <input name="reason" placeholder="السبب (مطلوب)" style="width:150px" required>
         <button class="ghost">رفض</button>
       </form>
       <% } else { %><span class="muted">اترفض بالكامل</span><% } %>
