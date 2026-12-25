@@ -43,6 +43,14 @@ app.use((req, res, next) => {
   req.sid = sid;
   res.locals.user = req.user;
   res.locals.money = formatPiasters;
+  // A count variance has a direction, and the direction is the whole point: a shelf holding more
+  // than the books is a surplus (زيادة), not a loss. Printing a bare 12 lets an owner read a
+  // surplus as a shortage and charge someone for it.
+  res.locals.variance = (delta) => {
+    const n = Number(delta) || 0;
+    if (n === 0) return '0';
+    return n > 0 ? `زيادة ${n}` : `نقص ${Math.abs(n)}`;
+  };
   const dtFormatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   });

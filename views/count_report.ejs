@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>تقرير العجز — جرد <%= report.count.id %></title>
+<title>تقرير الفروق — جرد <%= report.count.id %></title>
 <style>
   body { font:13px/1.65 "Segoe UI", Tahoma, sans-serif; color:#111; margin:24px; }
   h1 { font-size:20px; margin:0 0 4px; }
@@ -25,7 +25,7 @@
   <button onclick="window.print()">طباعة</button>
   <a href="/counts/<%= report.count.id %>">رجوع للجرد</a>
 </div>
-<h1>تقرير العجز — جرد <%= report.count.id %></h1>
+<h1>تقرير الفروق — جرد <%= report.count.id %></h1>
 <div class="meta">
   <%= pharmacy %> · عدّه <%= counter ? counter.name : 'غير محدد' %>
   · بدأ <%= dt(report.count.started_at) %>
@@ -39,13 +39,13 @@
   <tbody>
   <% report.lines.forEach(function(l){ %>
     <tr><td><%= l.name_ar || l.name_en %></td><td><%= l.batch_no %></td><td><%= l.expiry_month %></td>
-    <td><%= l.system_qty %></td><td><%= l.counted_qty %></td><td><%= l.delta %></td>
+    <td><%= l.system_qty %></td><td><%= l.counted_qty %></td><td><%= variance(l.delta) %></td>
     <td dir="ltr"><%= money(l.variance_cost_piasters || 0) %></td><td dir="ltr"><%= money(l.variance_sale_piasters || 0) %></td><td><%= ({unposted_receipt:'فاتورة مش متسجلة', unapplied_return:'مرتجع مش متطبق', dispensing_error:'خطأ صرف', shortage:'نقص', other:'تاني'}[l.cause_code] || '—') %><%= l.reason ? ' — ' + l.reason : '' %></td></tr>
   <% }) %>
   </tbody>
 </table>
 <div class="tot">
-  <span>صافي الوحدات: <%= report.summary.varianceUnits %></span>
+  <span>صافي الوحدات: <%= variance(report.summary.varianceUnits) %></span>
   <span>بالتكلفة: <span dir="ltr"><%= money(report.summary.varianceCostPiasters) %></span> ج.م</span>
   <span>بسعر البيع: <span dir="ltr"><%= money(report.summary.varianceSalePiasters) %></span> ج.م</span>
 </div>

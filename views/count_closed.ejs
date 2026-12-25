@@ -3,12 +3,12 @@
 <div class="cards" style="margin-bottom:12px">
   <div class="card"><div class="l">سطور</div><div class="n num"><%= summary.lines %></div></div>
   <div class="card"><div class="l">فروق مرحّلة</div><div class="n num"><%= result.adjustments.length %></div></div>
-  <div class="card"><div class="l">صافي الفرق</div><div class="n num"><%= summary.varianceUnits %></div></div>
+  <div class="card"><div class="l">صافي الفرق</div><div class="n num"><%= variance(summary.varianceUnits) %></div></div>
 </div>
 <% if (result.adjustments.length) { %>
 <div class="scroll"><table><tr><th>الدفعة</th><th>المعدود</th><th>رصيد النظام</th><th>الحركة</th></tr>
 <% result.adjustments.forEach(function(a){ %><tr><td class="num"><%= a.batchId %></td><td class="num"><%= a.counted %></td><td class="num"><%= a.system %></td><td class="num"><%= a.delta %></td></tr><% }) %>
 </table></div>
 <% } else { %><p class="ok">مفيش فروق. كل الأرصدة مطابقة.</p><% } %>
-<div class="row"><a href="/counts/<%= result.countId %>/report"><button>تقرير العجز</button></a><a href="/counts"><button class="ghost">رجوع للجرد</button></a><a href="/"><button class="ghost">اللوحة</button></a></div>
+<div class="row"><a href="/counts/<%= result.countId %>/report"><button>تقرير الفروق</button></a><a href="/counts"><button class="ghost">رجوع للجرد</button></a><a href="/"><button class="ghost">اللوحة</button></a></div>
 <%- include('partials/foot') %>
