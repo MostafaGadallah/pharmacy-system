@@ -37,7 +37,9 @@
   .lines { margin-top:12px; }
   .linebox { border:1px solid var(--line); border-radius:8px; padding:8px 10px 4px; margin-bottom:10px; background:#fdfdfb; }
   .lineno { font-size:12px; color:var(--ink2); }
-  .line { display:grid; grid-template-columns:repeat(7, minmax(90px,1fr)); gap:8px; }
+  /* Eight fields: code, name, qty, bonus, price, line discount, batch, expiry. Seven columns
+     pushed the expiry onto a row of its own, which reads as a missing field. */
+  .line { display:grid; grid-template-columns:repeat(8, minmax(84px,1fr)); gap:8px; }
   button { background:var(--ink); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; cursor:pointer; }
   button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
   button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

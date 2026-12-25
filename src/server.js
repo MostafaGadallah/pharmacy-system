@@ -400,6 +400,7 @@ app.post('/invoices', requireUser, (req, res) => {
   const qtys = [].concat(body.line_qty ?? []);
   const bonuses = [].concat(body.line_bonus ?? []);
   const prices = [].concat(body.line_price ?? []);
+  const lineDiscounts = [].concat(body.line_disc ?? []);
   const batches = [].concat(body.line_batch ?? []);
   const expiries = [].concat(body.line_expiry ?? []);
 
@@ -411,6 +412,7 @@ app.post('/invoices', requireUser, (req, res) => {
       qty: String(qtys[i] ?? '').trim(),
       bonus: String(bonuses[i] ?? '').trim(),
       price: String(prices[i] ?? '').trim(),
+      discount: String(lineDiscounts[i] ?? '').trim(),
       batch: String(batches[i] ?? '').trim(),
       expiry: String(expiries[i] ?? '').trim(),
     }));
@@ -428,6 +430,10 @@ app.post('/invoices', requireUser, (req, res) => {
       qty: Number(row.qty),
       bonusQty: Number(row.bonus || 0),
       unitPricePiasters: parseMoneyToPiasters(row.price || '0'),
+      // The distributor's paper carries a discount on the line as well as on the header, and
+      // both reduce what the batch actually cost. Dropping the line discount would leave the
+      // unit cost too high and every margin on that stock wrong.
+      lineDiscountPiasters: parseMoneyToPiasters(row.discount || '0'),
       batchNo: row.batch,
       expiryMonth: row.expiry,
     }));
