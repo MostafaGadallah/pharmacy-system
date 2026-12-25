@@ -59,7 +59,7 @@
 <% if (returns.length) { %>
 <h2>المرتجعات المسجلة</h2>
 <div class="scroll"><table><tr><th>#</th><th>التاريخ</th><th>القيمة</th><th>السبب</th></tr>
-<% returns.forEach(function(r){ %><tr><td class="num"><%= r.id %></td><td class="num"><%= r.occurred_at.slice(0,16).replace('T',' ') %></td><td class="num"><%= money(r.refund_piasters) %></td><td><%= r.reason || '' %></td></tr><% }) %>
+<% returns.forEach(function(r){ %><tr><td class="num"><%= r.id %></td><td class="num"><%= dt(r.occurred_at) %></td><td class="num"><%= money(r.refund_piasters) %></td><td><%= r.reason || '' %></td></tr><% }) %>
 </table></div>
 <% } %>
 <%- include('partials/foot') %>

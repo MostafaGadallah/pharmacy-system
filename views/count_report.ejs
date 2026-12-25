@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تقرير العجز — جرد <%= report.count.id %></title>
+<style>
+  body { font:13px/1.65 "Segoe UI", Tahoma, sans-serif; color:#111; margin:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:20px 0 6px; }
+  .meta { color:#444; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin-top:6px; }
+  th, td { border:1px solid #999; padding:5px 6px; text-align:right; font-size:12px; }
+  th { background:#eee; }
+  .tot { margin-top:8px; display:flex; gap:22px; font-size:13px; }
+  .decision { margin-top:18px; border:1px solid #999; padding:10px; }
+  .decision label { display:block; margin:4px 0; }
+  .no-print { margin-bottom:12px; display:flex; gap:10px; }
+  .sign { margin-top:30px; display:flex; gap:50px; font-size:13px; }
+  .sign div { border-top:1px solid #333; padding-top:6px; min-width:190px; }
+  @media print { .no-print { display:none; } body { margin:10mm; } }
+</style>
+</head>
+<body>
+<div class="no-print">
+  <button onclick="window.print()">طباعة</button>
+  <a href="/counts/<%= report.count.id %>">رجوع للجرد</a>
+</div>
+<h1>تقرير العجز — جرد <%= report.count.id %></h1>
+<div class="meta">
+  <%= pharmacy %> · عدّه <%= counter ? counter.name : 'غير محدد' %>
+  · بدأ <%= dt(report.count.started_at) %>
+  · الفترة من <%= dt(report.count.period_start) %> إلى <%= dt(report.count.period_end || report.count.closed_at) %>
+</div>
+
+<h2>الفروق</h2>
+<% if (report.lines.length === 0) { %><p>مفيش فروق في الجرد ده.</p><% } else { %>
+<table>
+  <thead><tr><th>الصنف</th><th>التشغيلة</th><th>الانتهاء</th><th>رصيد النظام</th><th>المعدود</th><th>الفرق</th><th>قيمة الفرق بسعر التكلفة</th><th>قيمة الفرق بسعر البيع</th><th>السبب</th></tr></thead>
+  <tbody>
+  <% report.lines.forEach(function(l){ %>
+    <tr><td><%= l.name_ar || l.name_en %></td><td><%= l.batch_no %></td><td><%= l.expiry_month %></td>
+    <td><%= l.system_qty %></td><td><%= l.counted_qty %></td><td><%= l.delta %></td>
+    <td dir="ltr"><%= money(l.variance_cost_piasters || 0) %></td><td dir="ltr"><%= money(l.variance_sale_piasters || 0) %></td><td><%= l.reason || '' %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<div class="tot">
+  <span>صافي الوحدات: <%= report.summary.varianceUnits %></span>
+  <span>بالتكلفة: <span dir="ltr"><%= money(report.summary.varianceCostPiasters) %></span> ج.م</span>
+  <span>بسعر البيع: <span dir="ltr"><%= money(report.summary.varianceSalePiasters) %></span> ج.م</span>
+</div>
+<% } %>
+
+<h2>مين كان على الكاونتر في الفترة</h2>
+<% if (report.shifts.length === 0) { %><p>مفيش ورديات مسجلة في الفترة.</p><% } else { %>
+<table>
+  <thead><tr><th>الوردية</th><th>الموظف</th><th>الدور</th><th>الكود</th><th>بدأت</th><th>قفلت</th><th>مبيعات</th><th>إجمالي</th><th>مرتجعات</th></tr></thead>
+  <tbody>
+  <% report.shifts.forEach(function(s){ %>
+    <tr><td><%= s.id %></td><td><%= s.staff_name %></td><td><%= s.role %></td><td><%= s.staff_code %></td>
+    <td><%= dt(s.opened_at) %></td><td><%= s.closed_at ? dt(s.closed_at) : 'مفتوحة' %></td>
+    <td><%= s.sales_count %></td><td><%= money(s.sales_total) %></td><td><%= s.returns_count %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+<% } %>
+
+<% if (report.lines.length) { %>
+<h2>مبيعات الأصناف الناقصة في الفترة (بحسب الوردية)</h2>
+<table>
+  <thead><tr><th>الصنف</th><th>الوردية</th><th>الموظف</th><th>الكمية المبيعة</th><th>القيمة</th></tr></thead>
+  <tbody>
+  <% report.lines.forEach(function(l){ l.shifts.forEach(function(s){ %>
+    <tr><td><%= l.name_ar || l.name_en %></td><td><%= s.shift_id || '—' %></td><td><%= s.staff_name || '—' %></td><td><%= s.qty %></td><td><%= money(s.net) %></td></tr>
+  <% }) }) %>
+  </tbody>
+</table>
+<% } %>
+
+<div class="decision">
+  <h2 style="margin-top:0">القرار</h2>
+  <p>الحالة الحالية: <strong><%= {pending:'لسه محتاج قرار', charged:'اتحسب على المسؤول', logged:'اتسجل بدون تحميل', written_off:'اتشطب'}[report.count.decision] || report.count.decision %></strong>
+  <% if (report.decidedByName) { %> · قرره <%= report.decidedByName %> في <%= dt(report.count.decided_at) %><% } %></p>
+  <% if (report.count.decision_note) { %><p>ملاحظة: <%= report.count.decision_note %></p><% } %>
+  <% if (user.role === 'owner') { %>
+  <form method="post" action="/counts/<%= report.count.id %>/decision" class="no-print">
+    <label><input type="radio" name="decision" value="charged"> اتحسب على المسؤول</label>
+    <label><input type="radio" name="decision" value="logged"> اتسجل في الدفاتر بدون تحميل</label>
+    <label><input type="radio" name="decision" value="written_off"> اتشطب</label>
+    <label>ملاحظة القرار <input name="note" style="width:60%"></label>
+    <div style="margin-top:6px"><button>سجّل القرار</button></div>
+  </form>
+  <% } %>
+</div>
+
+<div class="sign">
+  <div>صاحب الصيدلية</div>
+  <div>التوقيع</div>
+  <div>التاريخ</div>
+</div>
+</body>
+</html>

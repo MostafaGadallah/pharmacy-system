@@ -6,7 +6,7 @@
 <% sales.forEach(function(s){ %>
 <tr>
   <td><a href="/sales/<%= s.id %>"><%= s.id %></a></td>
-  <td class="num"><%= s.occurred_at.slice(0,16).replace('T',' ') %></td>
+  <td class="num"><%= dt(s.occurred_at) %></td>
   <td><%= s.customer_name || '—' %></td>
   <td><%= {walk_in:'زيارة', phone:'تليفون', delivery:'دليفري'}[s.source] || s.source %></td>
   <td><%= {completed:'مكتملة', pending:'منتظرة', out_for_delivery:'مع المندوب', delivered:'اتسلمت', cancelled:'ملغية'}[s.status] || s.status %></td>

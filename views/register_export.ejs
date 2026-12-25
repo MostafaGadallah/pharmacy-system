@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>سجل الأدوية منتهية الصلاحية — <%= pharmacy %></title>
+<style>
+  body { font:13px/1.6 "Segoe UI", Tahoma, sans-serif; color:#111; margin:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:18px 0 6px; }
+  .meta { color:#444; font-size:12px; margin-bottom:14px; }
+  table { width:100%; border-collapse:collapse; margin-top:6px; }
+  th, td { border:1px solid #999; padding:5px 6px; text-align:right; font-size:12px; }
+  th { background:#eee; }
+  .sum { display:flex; gap:24px; margin:10px 0 0; font-size:13px; }
+  .sign { margin-top:34px; display:flex; gap:60px; font-size:13px; }
+  .sign div { border-top:1px solid #333; padding-top:6px; min-width:200px; }
+  .no-print { margin-bottom:14px; }
+  @media print { .no-print { display:none; } body { margin:10mm; } }
+</style>
+</head>
+<body>
+<div class="no-print"><button onclick="window.print()">طباعة</button></div>
+<h1>سجل الأدوية منتهية الصلاحية</h1>
+<div class="meta"><%= pharmacy %> · تاريخ الطباعة <%= typeof dt === "function" ? dt(printedAt) : printedAt %> · عدد القيود <%= summary.entries %></div>
+
+<table>
+  <thead><tr>
+    <th>رقم القيد</th><th>اسم المستحضر</th><th>الشركة المنتجة</th><th>رقم التشغيلة</th>
+    <th>تاريخ انتهاء الصلاحية</th><th>الكمية</th><th>مصدر التوريد</th><th>تاريخ العزل</th><th>مكان العزل</th><th>ختم العبوة</th><th>سجّله</th>
+  </tr></thead>
+  <tbody>
+  <% entries.forEach(function(e){ %>
+    <tr>
+      <td><%= e.register_no %></td>
+      <td><%= e.product_name_snapshot || e.name_ar || e.name_en %></td>
+      <td><%= e.manufacturer_snapshot || e.live_manufacturer || '—' %></td>
+      <td><%= e.batch_no_snapshot || e.live_batch_no %></td>
+      <td><%= e.expiry_month %></td>
+      <td><%= e.qty %></td>
+      <td><%= e.supplier_name_snapshot || e.supplier_name %></td>
+      <td><%= e.expired_on %></td>
+      <td><%= e.location || '—' %></td>
+      <td><%= e.stamped ? 'نعم' : 'لا' %></td>
+      <td><%= e.recorded_by || '—' %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+
+<div class="sum">
+  <span>إجمالي الوحدات: <%= summary.units %></span>
+  <span>قيمة الوحدات: <span dir="ltr"><%= money(summary.valuePiasters) %></span> ج.م</span>
+  <span>من غير ختم: <%= summary.unstamped %></span>
+  <span>من غير شركة منتجة: <%= summary.missingManufacturer %></span>
+</div>
+
+<div class="sign">
+  <div>اسم الصيدلي المسؤول</div>
+  <div>التوقيع</div>
+  <div>التاريخ</div>
+</div>
+</body>
+</html>

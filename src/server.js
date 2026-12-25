@@ -9,6 +9,8 @@ const { ingestInvoice } = require('./services/invoices');
 const { report: driftReport } = require('./services/recompute');
 const { resolveBarcode, recordSale, recordReturn, cancelSale, updateDeliveryStatus } = require('./services/sales');
 const { openShift, closeShift } = require('./services/shifts');
+const register = require('./services/register');
+const counts = require('./services/counts');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
 
@@ -34,6 +36,14 @@ app.use((req, res, next) => {
   req.sid = sid;
   res.locals.user = req.user;
   res.locals.money = formatPiasters;
+  const dtFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  res.locals.dt = (iso) => {
+    if (!iso) return '';
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? String(iso) : dtFormatter.format(date).replace(',', '');
+  };
   next();
 });
 
@@ -333,6 +343,139 @@ app.get('/items', requireUser, (req, res) => {
     )
     .all();
   res.render('items', { items });
+});
+
+
+function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  return row ? row.value : fallback;
+}
+
+app.get('/register', requireUser, (req, res) => {
+  res.render('register', {
+    entries: register.listRegister(db),
+    summary: register.registerSummary(db),
+    unregistered: register.unregisteredExpired(db),
+    month: register.currentMonth(),
+  });
+});
+
+app.post('/register/scan', requireUser, (req, res) => {
+  const result = register.scanExpired(db, { userId: req.user.id });
+  res.redirect(`/register?registered=${result.registered.length}`);
+});
+
+app.post('/register/:id', requireUser, (req, res) => {
+  try {
+    register.updateEntry(db, Number(req.params.id), {
+      stamped: req.body.stamped === 'on' || req.body.stamped === '1',
+      location: req.body.location ?? undefined,
+      manufacturer: req.body.manufacturer ?? undefined,
+      userId: req.user.id,
+    });
+    res.redirect('/register');
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/register">رجوع</a></p>`);
+  }
+});
+
+app.get('/register/export', requireUser, (req, res) => {
+  res.render('register_export', {
+    pharmacy: getSetting('pharmacy_name', 'صيدلية'),
+    entries: register.listRegister(db),
+    summary: register.registerSummary(db),
+    printedAt: new Date().toISOString(),
+  });
+});
+
+app.get('/counts', requireUser, (req, res) => {
+  const open = counts.getOpenCount(db);
+  const history = db
+    .prepare(
+      `SELECT c.*, (SELECT COUNT(*) FROM stock_count_lines l WHERE l.count_id = c.id) AS lines
+         FROM stock_counts c ORDER BY c.id DESC LIMIT 30`
+    )
+    .all();
+  res.render('counts', { open, history });
+});
+
+app.post('/counts', requireUser, (req, res) => {
+  const count = counts.startCount(db, { userId: req.user.id, note: String(req.body.note ?? '').trim() || null });
+  res.redirect(`/counts/${count.id}`);
+});
+
+app.get('/counts/:id', requireUser, (req, res) => {
+  const count = db.prepare('SELECT * FROM stock_counts WHERE id = ?').get(Number(req.params.id));
+  if (!count) return res.status(404).send('not found');
+  const query = String(req.query.q ?? '').trim();
+  res.render('count', {
+    count,
+    query,
+    results: query ? counts.searchBatches(db, query) : [],
+    lines: counts.countLines(db, count.id),
+    summary: counts.countSummary(db, count.id),
+  });
+});
+
+app.post('/counts/:id/lines', requireUser, (req, res) => {
+  const countId = Number(req.params.id);
+  const back = `/counts/${countId}?q=${encodeURIComponent(String(req.body.q ?? ''))}`;
+  try {
+    counts.recordCountLine(db, {
+      countId,
+      batchId: Number(req.body.batch_id),
+      countedQty: Number(req.body.counted_qty),
+      reason: String(req.body.reason ?? '').trim() || null,
+      userId: req.user.id,
+    });
+    res.redirect(back);
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="${back}">رجوع</a></p>`);
+  }
+});
+
+app.post('/counts/:id/close', requireUser, (req, res) => {
+  const countId = Number(req.params.id);
+  try {
+    const result = counts.closeCount(db, { countId, userId: req.user.id });
+    res.render('count_closed', { result, summary: counts.countSummary(db, countId) });
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/counts/${countId}">رجوع</a></p>`);
+  }
+});
+
+app.get('/counts/:id/report', requireUser, (req, res) => {
+  try {
+    const report = counts.shortageReport(db, Number(req.params.id));
+    const counter = report.count.user_id ? db.prepare('SELECT name, role FROM users WHERE id = ?').get(report.count.user_id) : null;
+    res.render('count_report', { report, pharmacy: getSetting('pharmacy_name', 'صيدلية'), money: formatPiasters, counter });
+  } catch (error) {
+    res.status(404).send(`<p dir="rtl">${error.message}</p>`);
+  }
+});
+
+app.post('/counts/:id/decision', requireUser, (req, res) => {
+  const countId = Number(req.params.id);
+  if (req.user.role !== 'owner') return res.status(403).send('<p dir="rtl">القرار لصاحب الصيدلية فقط</p>');
+  try {
+    counts.decide(db, { countId, decision: String(req.body.decision), note: String(req.body.note ?? '').trim() || null, userId: req.user.id });
+    res.redirect(`/counts/${countId}/report`);
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/counts/${countId}/report">رجوع</a></p>`);
+  }
+});
+
+app.get('/settings', requireUser, (req, res) => {
+  res.render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: req.query.saved === '1', error: null });
+});
+
+app.post('/settings', requireUser, (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
+  const name = String(req.body.pharmacy_name ?? '').trim();
+  if (!name) return res.status(400).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: false, error: 'الاسم مطلوب' });
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('pharmacy_name', name);
+  audit(db, { userId: req.user.id, action: 'settings.updated', entity: 'settings', entityId: 'pharmacy_name', after: { value: name } });
+  res.redirect('/settings?saved=1');
 });
 
 const port = Number(process.env.PORT ?? 3000);

@@ -1,0 +1,23 @@
+<%- include('partials/head', { title: 'الجرد' }) %>
+<h1>الجرد</h1>
+<% if (open) { %>
+  <div class="ok">فيه جرد مفتوح رقم <a href="/counts/<%= open.id %>"><%= open.id %></a> بدأ <%= dt(open.started_at) %>.</div>
+  <div class="row"><a href="/counts/<%= open.id %>"><button>كمّل الجرد</button></a></div>
+<% } else { %>
+  <form method="post" action="/counts" class="invoice" style="max-width:520px">
+    <label>ملاحظة على الجرد (اختياري)<input name="note" placeholder="جرد آخر الشهر"></label>
+    <div class="row"><button>ابدأ جرد جديد</button></div>
+    <p class="muted">الجرد بيسجل الفرق كحركة في الدفتر. مفيش رصيد بيتكتب فوق القديم.</p>
+  </form>
+<% } %>
+
+<h2>الجرد السابق</h2>
+<div class="scroll"><table>
+<tr><th>#</th><th>بدأ</th><th>اتقفل</th><th>الحالة</th><th>سطور</th><th>القرار</th><th>ملاحظة</th></tr>
+<% history.forEach(function(c){ %>
+<tr><td><a href="/counts/<%= c.id %>"><%= c.id %></a></td><td class="num"><%= dt(c.started_at) %></td>
+<td class="num"><%= c.closed_at ? dt(c.closed_at) : '—' %></td>
+<td><%= c.status === 'open' ? 'مفتوح' : 'مقفول' %></td><td class="num"><%= c.lines %></td><td><%= {pending:'محتاج قرار', charged:'اتحسب', logged:'اتسجل', written_off:'اتشطب'}[c.decision] || c.decision %></td><td><%= c.note || '' %></td></tr>
+<% }) %>
+</table></div>
+<%- include('partials/foot') %>
