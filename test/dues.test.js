@@ -60,7 +60,8 @@ test('dues check: a payment bigger than the debt is kept as unapplied rather tha
   invoice(db, { invoiceNo: 'SMALL', date: daysAgo(3), qty: 10, unitPrice: 1000 });
   dues.recordSupplierPayment(db, { supplierId: supplier.id, amountPiasters: 15000 });
   const [row] = dues.supplierDues(db, supplier.id);
-  assert.equal(row.due, -5000);
+  assert.equal(row.due, 0, 'an overpayment is not a negative debt');
+  assert.equal(row.prepaid, 5000, 'it shows as money held with the distributor');
   assert.equal(row.unapplied, 5000, 'the overpayment is visible, not swallowed');
   assert.equal(row.invoices.length, 0);
   assert.throws(() => dues.recordSupplierPayment(db, { supplierId: supplier.id, amountPiasters: 0 }), /supplier_payment_invalid/);

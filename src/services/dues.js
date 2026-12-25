@@ -53,12 +53,17 @@ function supplierDues(db, supplierId = null) {
       open.push({ ...invoice, outstanding, days });
     }
     const totalPurchases = invoices.reduce((sum, i) => sum + i.net_piasters, 0);
+    // Money paid beyond the invoices is a balance the pharmacy holds with the distributor, not a
+    // negative debt: a due of -100.00 reads as a broken counter, the same way a negative budget
+    // did. It gets its own figure, and it is the same money as `unapplied` below, which is what
+    // the next invoice will settle.
     result.push({
       supplier,
       purchases: totalPurchases,
       paid,
       credited,
-      due: totalPurchases - paid - credited,
+      due: Math.max(0, totalPurchases - paid - credited),
+      prepaid: Math.max(0, paid + credited - totalPurchases),
       buckets,
       invoices: open,
       unapplied: pool,

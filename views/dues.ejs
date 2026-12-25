@@ -2,9 +2,9 @@
 <h1>المستحقات</h1>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (saved) { %><div class="ok">اتسجلت الدفعة.</div><% } %>
-<p class="muted">الدفعات بتتخصم من أقدم فاتورة الأول، فالتقادم بيبيّن الفلوس اللي قعدت أطول مش بيجمّل الإجمالي.</p>
+<p class="muted">الدفعات بتتخصم من أقدم فاتورة الأول، فالتقادم بيبيّن الفلوس اللي قعدت أطول مش بيجمّل الإجمالي. الفلوس اللي دفعتها زيادة عن فواتير المورد مبتظهرش مستحق بالسالب: بتظهر «دفعة زيادة» وبتتخصم من أول فاتورة جديدة.</p>
 <div class="scroll"><table>
-  <thead><tr><th>المورد</th><th>مشتريات</th><th>مدفوع</th><th>إشعارات خصم</th><th>المستحق</th><% buckets.forEach(function(b){ %><th><%= b.label %></th><% }) %></tr></thead>
+  <thead><tr><th>المورد</th><th>مشتريات</th><th>مدفوع</th><th>إشعارات خصم</th><th>المستحق</th><th>دفعة زيادة</th><% buckets.forEach(function(b){ %><th><%= b.label %></th><% }) %></tr></thead>
   <% rows.forEach(function(r){ %>
   <tr>
     <td><%= r.supplier.name %></td>
@@ -12,6 +12,7 @@
     <td class="num"><%= money(r.paid) %></td>
     <td class="num"><%= money(r.credited) %></td>
     <td class="num"><strong><%= money(r.due) %></strong></td>
+    <td class="num"><%= r.prepaid ? money(r.prepaid) : '—' %></td>
     <% buckets.forEach(function(b){ %><td class="num"><%= r.buckets[b.key] ? money(r.buckets[b.key]) : '—' %></td><% }) %>
   </tr>
   <% }) %>
