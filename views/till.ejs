@@ -40,7 +40,13 @@
       </div>
 
       <label for="payment" style="margin-top:10px">الدفع</label>
-      <select id="payment"><option value="cash">كاش</option><option value="card">فيزا</option><option value="wallet">محفظة</option></select>
+      <select id="payment"><option value="cash">كاش</option><option value="card">فيزا</option><option value="wallet">محفظة</option><option value="credit" id="creditOption" disabled>على الحساب</option></select>
+      <%# Credit only appears when a customer is attached, and the paid-now field only when
+          credit is chosen: a cash sale keeps exactly the fields it had before. %>
+      <div id="paidNowWrap" style="display:none;margin-top:8px">
+        <label for="paidNow">المدفوع دلوقتي (والباقي على الحساب)</label>
+        <input id="paidNow" inputmode="decimal" placeholder="0.00">
+      </div>
 
       <div class="row" style="margin-top:14px">
         <button type="button" id="payBtn" style="flex:1">الدفع (F9)</button>

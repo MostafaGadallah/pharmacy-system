@@ -12,6 +12,7 @@ const { openShift, closeShift } = require('./services/shifts');
 const register = require('./services/register');
 const counts = require('./services/counts');
 const receipt = require('./services/receipt');
+const credit = require('./services/credit');
 const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
@@ -295,11 +296,65 @@ app.get('/customers', requireUser, (req, res) => {
   const customers = db
     .prepare(
       `SELECT c.*, (SELECT COUNT(*) FROM sales s WHERE s.customer_id = c.id) AS sales_count,
-              (SELECT COALESCE(SUM(total_piasters),0) FROM sales s WHERE s.customer_id = c.id AND s.status <> 'cancelled') AS total_piasters
-         FROM customers c ORDER BY c.name`
+              (SELECT COALESCE(SUM(total_piasters),0) FROM sales s WHERE s.customer_id = c.id AND s.status <> 'cancelled') AS total_piasters,
+              (SELECT COALESCE(SUM(due_piasters),0) FROM sales s WHERE s.customer_id = c.id AND s.status <> 'cancelled') AS due_piasters
+         FROM customers c ORDER BY due_piasters DESC, c.name`
     )
     .all();
   res.render('customers', { customers, error: null });
+});
+
+// The customer ledger: what this customer owes, sale by sale, and every payment taken.
+// It is a screen of its own, reached from the customer list or Alt+6, never a field on the
+// till, because the counter job is scan, scan, scan, print, hand it over.
+app.get('/customers/:id/ledger', requireUser, (req, res) => {
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(req.params.id));
+  if (!customer) return res.status(404).send('العميل مش موجود');
+  res.render('customer_ledger', {
+    customer,
+    balance: credit.balance(db, customer.id),
+    unpaid: credit.unpaidSales(db, customer.id),
+    payments: credit.payments(db, customer.id),
+    saved: req.query.saved === '1',
+    error: req.query.error ?? null,
+  });
+});
+
+app.post('/customers/:id/payments', requireUser, (req, res) => {
+  const customerId = Number(req.params.id);
+  try {
+    credit.recordPayment(db, {
+      customerId,
+      saleId: Number(req.body.sale_id),
+      amountPiasters: Math.round(Number(req.body.amount ?? 0) * 100),
+      method: String(req.body.method ?? 'cash'),
+      userId: req.user.id,
+      note: String(req.body.note ?? '').trim() || null,
+    });
+    res.redirect(`/customers/${customerId}/ledger?saved=1`);
+  } catch (error) {
+    const messages = {
+      payment_amount_invalid: 'المبلغ لازم يكون أكبر من صفر',
+      payment_exceeds_due: 'المبلغ أكبر من الباقي على الفاتورة',
+      payment_method_invalid: 'طريقة الدفع غلط',
+      sale_customer_mismatch: 'الفاتورة مش على العميل ده',
+    };
+    res.redirect(`/customers/${customerId}/ledger?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
+  }
+});
+
+// The statement is a printable page like the receipt: the browser's dialog prints it or
+// saves it to PDF, so the customer can be handed a copy without a printer being installed.
+app.get('/customers/:id/statement', requireUser, (req, res) => {
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(Number(req.params.id));
+  if (!customer) return res.status(404).send('العميل مش موجود');
+  res.render('customer_statement', {
+    customer,
+    rows: credit.statement(db, customer.id),
+    balance: credit.balance(db, customer.id),
+    settings: receipt.readReceiptSettings(db),
+    autoPrint: req.query.print === '1',
+  });
 });
 
 app.post('/customers', requireUser, (req, res) => {

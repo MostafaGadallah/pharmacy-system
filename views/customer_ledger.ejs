@@ -1,0 +1,51 @@
+<%- include('partials/head', { title: 'حساب ' + customer.name }) %>
+<h1>حساب <%= customer.name %></h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<% if (saved) { %><div class="ok">اتسجلت الدفعة.</div><% } %>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">الباقي على العميل</div><div class="n num"><%= money(balance) %></div></div>
+  <div class="card"><div class="l">فواتير لسه عليها فلوس</div><div class="n num"><%= unpaid.length %></div></div>
+  <div class="card"><div class="l">خصم العميل</div><div class="n num"><%= (customer.discount_bp / 100) %>%</div></div>
+</div>
+<p class="muted"><%= customer.phone || 'بدون تليفون' %> · <a href="/customers/<%= customer.id %>/statement">كشف حساب للطباعة</a></p>
+
+<% if (unpaid.length) { %>
+<h2>فواتير عليها باقي</h2>
+<div class="scroll"><table>
+  <tr><th>فاتورة</th><th>التاريخ</th><th>وحدات</th><th>الإجمالي</th><th>اتدفع</th><th>الباقي</th><th>تسجيل دفعة</th></tr>
+  <% unpaid.forEach(function(s){ %>
+  <tr>
+    <td><a href="/sales/<%= s.id %>"><%= s.id %></a></td>
+    <td><%= dt(s.occurred_at) %></td>
+    <td class="num"><%= s.units %></td>
+    <td class="num"><%= money(s.total_piasters) %></td>
+    <td class="num"><%= money(s.paid_piasters) %></td>
+    <td class="num"><strong><%= money(s.due_piasters) %></strong></td>
+    <td>
+      <form method="post" action="/customers/<%= customer.id %>/payments" class="row" style="margin:0;gap:6px">
+        <input type="hidden" name="sale_id" value="<%= s.id %>">
+        <input name="amount" inputmode="decimal" placeholder="المبلغ" style="width:110px" required>
+        <select name="method" style="width:110px"><option value="cash">كاش</option><option value="card">فيزا</option><option value="wallet">محفظة</option></select>
+        <button class="ghost">سجّل</button>
+      </form>
+    </td>
+  </tr>
+  <% }) %>
+</table></div>
+<% } else { %>
+<p>مفيش فواتير عليها باقي.</p>
+<% } %>
+
+<h2>الدفعات</h2>
+<% if (!payments.length) { %><p class="muted">مفيش دفعات مسجلة.</p><% } else { %>
+<div class="scroll"><table>
+  <tr><th>التاريخ</th><th>فاتورة</th><th>المبلغ</th><th>الطريقة</th><th>سجلها</th><th>ملاحظة</th></tr>
+  <% payments.forEach(function(p){ %>
+  <tr><td><%= dt(p.occurred_at) %></td><td><a href="/sales/<%= p.sale_id %>"><%= p.sale_id %></a></td>
+  <td class="num"><%= money(p.amount_piasters) %></td>
+  <td><%= {cash:'كاش', card:'فيزا', wallet:'محفظة'}[p.method] || p.method %></td>
+  <td><%= p.staff_name || '' %></td><td><%= p.note || '' %></td></tr>
+  <% }) %>
+</table></div>
+<% } %>
+<%- include('partials/foot') %>

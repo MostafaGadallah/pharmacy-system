@@ -11,10 +11,12 @@
   <div class="row"><button>إضافة عميل</button></div>
 </form>
 <div class="scroll"><table>
-<tr><th>#</th><th>الاسم</th><th>التليفون</th><th>الخصم</th><th>مبيعات</th><th>إجمالي</th></tr>
+<tr><th>#</th><th>الاسم</th><th>التليفون</th><th>الخصم</th><th>مبيعات</th><th>إجمالي</th><th>الباقي عليه</th><th></th></tr>
 <% customers.forEach(function(c){ %>
 <tr><td class="num"><%= c.id %></td><td><%= c.name %></td><td class="num"><%= c.phone || '' %></td>
-<td class="num"><%= (c.discount_bp/100) %>%</td><td class="num"><%= c.sales_count %></td><td class="num"><%= money(c.total_piasters) %></td></tr>
+<td class="num"><%= (c.discount_bp/100) %>%</td><td class="num"><%= c.sales_count %></td><td class="num"><%= money(c.total_piasters) %></td>
+<td class="num"><% if (c.due_piasters) { %><strong><%= money(c.due_piasters) %></strong><% } else { %>—<% } %></td>
+<td><a href="/customers/<%= c.id %>/ledger">الحساب</a></td></tr>
 <% }) %>
 </table></div>
 <%- include('partials/foot') %>

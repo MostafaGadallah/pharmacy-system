@@ -90,6 +90,18 @@ Nothing moves until approval. Recording lines writes only count lines; the ledge
 
 Every variance line carries a cause: unposted receipt, unapplied return, dispensing error, shortage, or other, with the free-text reason kept beside it. The report groups the causes and shows each line's cause next to the shift attribution, so a shortage that is really a missing purchase invoice reads as one instead of as loss.
 
+## Customer credit and the ledger
+
+A customer can owe money: bought for 1,000, paid 800, owes 200. The sale carries `paid_piasters` and `due_piasters`, and the balance of a customer is derived from them, never stored, so it cannot drift. Every payment, including the money handed over at the counter with a credit sale, is a row in `customer_payments`; that is what makes a statement add up.
+
+The customer's screen is a ledger of its own at `/customers/:id/ledger`: the balance, the sales still owing with what was paid and what is left, a payment against any one of them, and the payments taken. `/customers/:id/statement` prints a statement with a running balance, by the browser's dialog like the receipt, so a customer can be handed a copy without a printer.
+
+Money on account never touches stock or the ledger: a payment is not a movement, and only the sale moves units.
+
+A return on a sale that still owes money reduces the debt first, because handing cash back for money never received would be a refund of a loan the pharmacy did not make.
+
+**The counter does not change.** The default sale screen is exactly what it was: scan, quantity, pay, print. The credit option stays disabled until a customer is attached, and the "paid now" field is hidden unless credit is the chosen method, so nothing new enters the keyboard path of a plain cash sale. Checked by driving the till by keyboard on both builds: the same five keystrokes, and the same number of reachable controls (18) before and after.
+
 ## The receipt
 
 A sale ends with one action: `F10`, or the print button beside the confirmation, opens `/sales/:id/receipt?print=1` and the browser's own print dialog. That dialog prints to paper or to PDF, so the layout can be checked with no printer attached, and a real printer later needs no code change and no extra step. Silent printing, if he ever wants it, is Chrome's `--kiosk-printing` flag; nothing in the app changes.

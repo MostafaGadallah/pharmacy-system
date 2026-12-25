@@ -10,6 +10,9 @@
   const addressWrap = document.getElementById('addressWrap');
   const addressEl = document.getElementById('address');
   const paymentEl = document.getElementById('payment');
+  const creditOption = document.getElementById('creditOption');
+  const paidNowWrap = document.getElementById('paidNowWrap');
+  const paidNowEl = document.getElementById('paidNow');
   const payMsg = document.getElementById('payMsg');
   const discountNote = document.getElementById('discountNote');
 
@@ -133,6 +136,7 @@
         source: sourceEl.value,
         address: addressEl.value,
         paymentMethod: paymentEl.value,
+        paidNowPiasters: paymentEl.value === 'credit' ? Math.round(Number(paidNowEl.value || 0) * 100) : undefined,
       });
       // One action after a sale: open the receipt and let the browser print it. The same
       // action prints to PDF with no printer attached, so the layout can be checked today.
@@ -142,10 +146,16 @@
       document.getElementById('printBtn').addEventListener('click', printReceipt);
       state.cart = [];
       addressEl.value = '';
+      paidNowEl.value = '';
       refresh();
       codeEl.focus();
     } catch (error) {
-      payMsg.innerHTML = `<span style="color:#a33">${error.message === 'delivery_address_required' ? 'الدليفري محتاج عنوان' : error.message}</span>`;
+      const messages = {
+        delivery_address_required: 'الدليفري محتاج عنوان',
+        credit_requires_customer: 'الحساب الآجل محتاج عميل',
+        paid_now_invalid: 'المدفوع دلوقتي أكبر من الإجمالي',
+      };
+      payMsg.innerHTML = `<span style="color:#a33">${messages[error.message] ?? error.message}</span>`;
     }
   }
 
@@ -163,7 +173,21 @@
   }
 
   codeEl.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); scan(codeEl.value); } });
-  customerEl.addEventListener('change', () => { noteDiscount(); refresh(); });
+  // Credit needs a name to owe it. The option stays disabled until a customer is attached,
+  // and the paid-now field stays hidden unless credit is the chosen method, so nothing new
+  // enters the keyboard path of a plain cash sale.
+  function syncCredit() {
+    const hasCustomer = Boolean(customerEl.value);
+    creditOption.disabled = !hasCustomer;
+    if (!hasCustomer && paymentEl.value === 'credit') paymentEl.value = 'cash';
+    const isCredit = paymentEl.value === 'credit';
+    paidNowWrap.style.display = isCredit ? 'block' : 'none';
+    if (!isCredit) paidNowEl.value = '';
+  }
+
+  customerEl.addEventListener('change', () => { syncCredit(); noteDiscount(); refresh(); });
+  paymentEl.addEventListener('change', syncCredit);
+  syncCredit();
   sourceEl.addEventListener('change', () => { addressWrap.style.display = sourceEl.value === 'delivery' ? 'block' : 'none'; if (sourceEl.value === 'delivery') addressEl.focus(); });
   document.getElementById('payBtn').addEventListener('click', pay);
   document.getElementById('clearBtn').addEventListener('click', clearCart);

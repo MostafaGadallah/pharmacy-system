@@ -1,6 +1,7 @@
 'use strict';
 
 const { immediate, audit } = require('../db');
+const credit = require('./credit');
 const { allocateFefo, InsufficientStockError } = require('../domain/fefo');
 const { effectiveDiscountBp, discountFor } = require('../domain/discounts');
 const { postMovement } = require('./ledger');
@@ -98,23 +99,33 @@ function recordSale(db, input) {
   const address = String(input.address ?? '').trim();
   if (source === 'delivery' && !address) throw new Error('delivery_address_required');
   const status = source === 'delivery' ? 'pending' : 'completed';
+  const method = input.paymentMethod ?? 'cash';
+  if (method === 'credit' && !input.customerId) throw new Error('credit_requires_customer');
   const at = nowIso();
 
   return immediate(db, () => {
     const quote = quoteSale(db, { lines: input.lines, customerId: input.customerId ?? null, role: input.role ?? 'pharmacist' });
+    // Credit is the only method that leaves part of the sale owed. What the customer pays at
+    // the counter is recorded as a payment row like any later one, so a partly paid sale and a
+    // sale paid a week later read the same way.
+    const total = quote.totals.totalPiasters;
+    const paidNow = method === 'credit' ? Number(input.paidNowPiasters ?? 0) : total;
+    if (!Number.isInteger(paidNow) || paidNow < 0 || paidNow > total) throw new Error('paid_now_invalid');
+    const due = total - paidNow;
     const info = db
       .prepare(
         `INSERT INTO sales
            (occurred_at, user_id, shift_id, total_piasters, payment_method, customer_id, source, status, address_text,
-            subtotal_piasters, discount_piasters, discount_bp, cost_piasters, margin_piasters)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            subtotal_piasters, discount_piasters, discount_bp, cost_piasters, margin_piasters,
+            payment_status, paid_piasters, due_piasters)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         at,
         input.userId ?? null,
         input.shiftId ?? null,
-        quote.totals.totalPiasters,
-        input.paymentMethod ?? 'cash',
+        total,
+        method,
         quote.customer?.id ?? null,
         source,
         status,
@@ -123,9 +134,29 @@ function recordSale(db, input) {
         quote.totals.discountPiasters,
         quote.totals.discountBp,
         quote.totals.costPiasters,
-        quote.totals.marginPiasters
+        quote.totals.marginPiasters,
+        credit.paymentStatusFor(total, paidNow, due),
+        paidNow,
+        due
       );
     const saleId = Number(info.lastInsertRowid);
+    // Money taken at the counter is a payment row whenever a customer is attached, cash or
+    // credit alike. Without it the customer's statement would show a cash sale as a debt that
+    // was never settled, and the balance would be wrong for every customer who ever paid cash.
+    if (quote.customer && paidNow > 0) {
+      db.prepare(
+        'INSERT INTO customer_payments (customer_id, sale_id, amount_piasters, method, occurred_at, user_id, shift_id, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        quote.customer.id,
+        saleId,
+        paidNow,
+        method === 'credit' ? input.paidMethod ?? 'cash' : method,
+        at,
+        input.userId ?? null,
+        input.shiftId ?? null,
+        'دفعة مع البيع'
+      );
+    }
 
     for (const line of quote.lines) {
       const lineInfo = db
@@ -155,8 +186,8 @@ function recordSale(db, input) {
       }
     }
 
-    audit(db, { userId: input.userId ?? null, action: 'sale.recorded', entity: 'sale', entityId: saleId, after: { source, status, total: quote.totals.totalPiasters } });
-    return { saleId, status, source, totals: quote.totals, lines: quote.lines };
+    audit(db, { userId: input.userId ?? null, action: 'sale.recorded', entity: 'sale', entityId: saleId, after: { source, status, total, method, due } });
+    return { saleId, status, source, totals: quote.totals, lines: quote.lines, paidPiasters: paidNow, duePiasters: due };
   });
 }
 
@@ -216,6 +247,17 @@ function recordReturn(db, input) {
       refundTotal += refund;
     }
 
+    // A return on a sale that still owes money reduces the debt first: giving cash back on
+    // money never received would be a refund of a loan the pharmacy did not make.
+    if (sale.due_piasters > 0 && refundTotal > 0) {
+      const applied = Math.min(refundTotal, sale.due_piasters);
+      const due = sale.due_piasters - applied;
+      db.prepare('UPDATE sales SET due_piasters = ?, payment_status = ? WHERE id = ?').run(
+        due,
+        credit.paymentStatusFor(sale.total_piasters, sale.paid_piasters, due),
+        sale.id
+      );
+    }
     db.prepare('UPDATE customer_returns SET refund_piasters = ? WHERE id = ?').run(refundTotal, returnId);
     audit(db, { userId: input.userId ?? null, action: 'return.recorded', entity: 'customer_return', entityId: returnId, after: { sale_id: sale.id, refund: refundTotal } });
     return { returnId, refundPiasters: refundTotal };
