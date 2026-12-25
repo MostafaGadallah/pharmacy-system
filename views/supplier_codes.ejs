@@ -1,0 +1,64 @@
+<%- include('partials/head', { title: 'أكواد المورد' }) %>
+<h1>أكواد المورد — <%= supplier.name %></h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
+<p class="muted">
+  الكود اللي المورد بيكتبه على الفاتورة بيربط بصنف واحد عندك. الربط الغلط مش بيوقف حاجة:
+  بيودّي كل فاتورة جاية بالكود ده لدفعة وتكلفة وهامش تانيين، فالمفروض يتراجع.
+</p>
+
+<h2>الأكواد المربوطة (<%= codes.length %>)</h2>
+<% if (!codes.length) { %>
+  <p class="muted">مفيش أكواد مربوطة للمورد ده لسه. اكتب الكود تحت وابحث عن الصنف واربطه.</p>
+<% } else { %>
+<div class="scroll"><table>
+  <thead><tr><th>كود المورد</th><th>الصنف</th><th>الباركود</th><th>سطور فواتير بالكود</th><th></th></tr></thead>
+  <tbody>
+  <% codes.forEach(function(c){ %>
+    <tr>
+      <td dir="ltr"><%= c.supplier_code %></td>
+      <td><%= c.name_ar || c.name_en %></td>
+      <td dir="ltr"><%= c.barcode || '—' %></td>
+      <td class="num"><%= c.invoices %></td>
+      <td>
+        <form method="post" action="/suppliers/<%= supplier.id %>/codes/remove" style="margin:0">
+          <input type="hidden" name="supplier_code" value="<%= c.supplier_code %>">
+          <button class="ghost">امسح الربط</button>
+        </form>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+<% } %>
+
+<h2>ربط كود جديد</h2>
+<form method="get" action="/suppliers/<%= supplier.id %>/codes" class="row" style="gap:8px;margin-bottom:10px">
+  <label>كود المورد<input name="code" value="<%= code %>" style="width:140px" dir="ltr" placeholder="A-101"></label>
+  <label>ابحث عن الصنف<input name="q" value="<%= q %>" style="width:240px" placeholder="اسم أو باركود"></label>
+  <button class="ghost">ابحث</button>
+</form>
+<% if (q) { %>
+  <% if (!results.length) { %><p class="muted">مفيش صنف بالاسم ده.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>الصنف</th><th>الباركود</th><th>ربط بالكود <%= code ? '«' + code + '»' : '(اكتب الكود الأول)' %></th></tr></thead>
+    <tbody>
+    <% results.forEach(function(i){ %>
+      <tr>
+        <td><%= i.name_ar || i.name_en %></td>
+        <td dir="ltr"><%= i.barcode || '—' %></td>
+        <td>
+          <form method="post" action="/suppliers/<%= supplier.id %>/codes" class="row" style="margin:0;gap:6px">
+            <input name="supplier_code" value="<%= code %>" style="width:130px" dir="ltr" placeholder="كود المورد" required>
+            <input type="hidden" name="item_id" value="<%= i.id %>">
+            <button class="ghost">اربط</button>
+          </form>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+<% } %>
+<p class="muted"><a href="/invoices/extract">قراءة فاتورة</a> · <a href="/invoices/new">تسجيل فاتورة</a></p>
+<%- include('partials/foot') %>

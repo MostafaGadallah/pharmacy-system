@@ -15,6 +15,7 @@
 <p class="muted">
   كل سطر لازم تعلّمه إنك بصيت عليه، وإلا مش هيتحول لفاتورة. المطابقة اقتراح مش قرار:
   لو الصنف مش مطابق اختار بنفسك، و«صنف جديد» معناها إن الكود ده هيتفتح لصنف جديد من السطر ده.
+  لو الأكواد نفسها مربوطة غلط، صلّحها من <a href="/suppliers/<%= supplier.id %>/codes">أكواد المورد</a>.
 </p>
 <form method="post" action="/invoices/extract/commit">
   <input type="hidden" name="supplier_id" value="<%= supplier.id %>">

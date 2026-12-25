@@ -17,6 +17,7 @@ const reorder = require('./services/reorder');
 const claims = require('./services/claims');
 const extraction = require('./services/extraction');
 const matching = require('./services/matching');
+const supplierCodes = require('./services/supplier-codes');
 const dues = require('./services/dues');
 const margin = require('./services/margin');
 const holds = require('./services/holds');
@@ -623,6 +624,49 @@ app.post('/invoices/extract/commit', requireUser, (req, res) => {
       providers: extraction.providers(),
       error: messages[error.message] ?? error.message,
     });
+  }
+});
+
+// The distributor's code to our item. Visible and correctable, because a wrong mapping does not
+// fail: it quietly sends every future invoice of that code to the wrong batch and the wrong cost.
+app.get('/suppliers/:id/codes', requireUser, (req, res) => {
+  const supplier = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(Number(req.params.id));
+  if (!supplier) return res.status(404).send('المورد مش موجود');
+  const q = String(req.query.q ?? '').trim();
+  res.render('supplier_codes', {
+    supplier,
+    codes: supplierCodes.listCodes(db, supplier.id),
+    results: supplierCodes.searchItems(db, q),
+    q,
+    code: String(req.query.code ?? '').trim(),
+    saved: req.query.saved === '1',
+    error: req.query.error ?? null,
+  });
+});
+
+app.post('/suppliers/:id/codes', requireUser, (req, res) => {
+  const supplierId = Number(req.params.id);
+  const code = String(req.body.supplier_code ?? '').trim();
+  try {
+    supplierCodes.setCode(db, { supplierId, supplierCode: code, itemId: Number(req.body.item_id), userId: req.user.id });
+    res.redirect(`/suppliers/${supplierId}/codes?saved=1`);
+  } catch (error) {
+    const messages = {
+      supplier_code_required: 'اكتب كود المورد',
+      item_not_found: 'الصنف مش موجود',
+      supplier_not_found: 'المورد مش موجود',
+    };
+    res.redirect(`/suppliers/${supplierId}/codes?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
+  }
+});
+
+app.post('/suppliers/:id/codes/remove', requireUser, (req, res) => {
+  const supplierId = Number(req.params.id);
+  try {
+    supplierCodes.removeCode(db, { supplierId, supplierCode: req.body.supplier_code, userId: req.user.id });
+    res.redirect(`/suppliers/${supplierId}/codes?saved=1`);
+  } catch (error) {
+    res.redirect(`/suppliers/${supplierId}/codes?error=${encodeURIComponent(error.message)}`);
   }
 });
 
