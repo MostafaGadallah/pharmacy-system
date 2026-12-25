@@ -90,6 +90,16 @@ Nothing moves until approval. Recording lines writes only count lines; the ledge
 
 Every variance line carries a cause: unposted receipt, unapplied return, dispensing error, shortage, or other, with the free-text reason kept beside it. The report groups the causes and shows each line's cause next to the shift attribution, so a shortage that is really a missing purchase invoice reads as one instead of as loss.
 
+## Claims, dues and margin (phase 4)
+
+**Claims.** `/claims` lists the claims sent to each distributor with both decree clocks, and the 3% monthly pot per supplier with what is used and what is left. A claim is built from the expired batches of that supplier at `/claims/new`; the request deadline is derived from the batch's expiry month (end of that month plus 15 days), never typed. Sending starts the collection clock (15 days from the send). A rejection posts a `supplier_return` movement so the units are back on the shelf in the ledger's own terms, and the claim's status is decided once from its lines: nothing rejected leaves it, everything rejected makes it rejected, anything between is partly accepted. A credit note settles against the outstanding and closes the claim when nothing is left.
+
+An over-budget month is shown as an approved overrun, not a negative balance: a `تجاوز معتمد` badge, الباقي at 0.00, the overshoot as its own figure and the reason on the row. Lateness is loud: a request is late whether or not it has been sent, so a red `متأخر N يوم` badge sits on the list row and in the claim header, and the builder warns when a batch's request clock has already passed.
+
+**Dues per distributor with ageing.** `/dues` shows what each supplier is owed in four buckets (0-30, 31-60, 61-90, over 90 days), with payments applied **oldest invoice first**. Applying a payment to the newest invoice would flatter the ageing report and hide the debt that has been sitting longest. Dues are derived from invoices, payments and credit notes, never stored; an overpayment shows as unapplied rather than disappearing.
+
+**The margin report.** `/margin?month=YYYY-MM` reads the numbers the till froze on each line: revenue is the net the customer paid, cost is what those exact batches cost. It never re-prices a past sale from today's cost, because a margin that moves when a supplier raises a price is not a record of anything.
+
 ## Customer credit and the ledger
 
 A customer can owe money: bought for 1,000, paid 800, owes 200. The sale carries `paid_piasters` and `due_piasters`, and the balance of a customer is derived from them, never stored, so it cannot drift. Every payment, including the money handed over at the counter with a credit sale, is a row in `customer_payments`; that is what makes a statement add up.
