@@ -1,9 +1,10 @@
 <%- include('partials/head', { title: 'الطلب' }) %>
 <h1>الطلب</h1>
 <style>
-  /* The header row was set at the table default, small enough that the two dots on ت drop
-     out at 100% zoom and المتاح reads as المناح. Headers on this page get their own size. */
-  table th { font-size: 13px; font-weight: 700; letter-spacing: 0; }
+  /* المتاح was reading as المناح: the header sat a size below the numbers under it and the two
+     dots on ت disappeared at 100% zoom. The header is now the size of the body text and bold,
+     so it is at least as legible as the data it labels. */
+  table th { font-size: 14px; font-weight: 700; letter-spacing: 0; color: var(--ink); }
 </style>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
