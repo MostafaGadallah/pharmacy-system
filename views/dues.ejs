@@ -1,0 +1,41 @@
+<%- include('partials/head', { title: 'المستحقات' }) %>
+<h1>المستحقات</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<% if (saved) { %><div class="ok">اتسجلت الدفعة.</div><% } %>
+<p class="muted">الدفعات بتتخصم من أقدم فاتورة الأول، فالتقادم بيبيّن الفلوس اللي قعدت أطول مش بيجمّل الإجمالي.</p>
+<div class="scroll"><table>
+  <thead><tr><th>المورد</th><th>مشتريات</th><th>مدفوع</th><th>إشعارات خصم</th><th>المستحق</th><% buckets.forEach(function(b){ %><th><%= b.label %></th><% }) %></tr></thead>
+  <% rows.forEach(function(r){ %>
+  <tr>
+    <td><%= r.supplier.name %></td>
+    <td class="num"><%= money(r.purchases) %></td>
+    <td class="num"><%= money(r.paid) %></td>
+    <td class="num"><%= money(r.credited) %></td>
+    <td class="num"><strong><%= money(r.due) %></strong></td>
+    <% buckets.forEach(function(b){ %><td class="num"><%= r.buckets[b.key] ? money(r.buckets[b.key]) : '—' %></td><% }) %>
+  </tr>
+  <% }) %>
+</table></div>
+
+<h2>تسجيل دفعة لمورد</h2>
+<form method="post" action="/dues/payments" class="row" style="gap:8px">
+  <select name="supplier_id" style="width:240px">
+    <% rows.forEach(function(r){ %><option value="<%= r.supplier.id %>"><%= r.supplier.name %></option><% }) %>
+  </select>
+  <input name="amount" inputmode="decimal" placeholder="المبلغ" style="width:130px" required>
+  <select name="method" style="width:120px"><option value="bank">تحويل</option><option value="cash">كاش</option><option value="cheque">شيك</option></select>
+  <input name="note" placeholder="مرجع" style="width:180px">
+  <button>تسجيل</button>
+</form>
+
+<h2>فواتير لسه عليها فلوس</h2>
+<% rows.forEach(function(r){ if (!r.invoices.length) return; %>
+  <h3 style="margin-bottom:4px"><%= r.supplier.name %></h3>
+  <div class="scroll"><table>
+    <thead><tr><th>فاتورة</th><th>التاريخ</th><th>المتبقي</th><th>عمرها (يوم)</th></tr></thead>
+    <% r.invoices.forEach(function(i){ %>
+    <tr><td><a href="/invoices/<%= i.id %>"><%= i.invoice_no %></a></td><td><%= dt(i.invoice_date) %></td><td class="num"><%= money(i.outstanding) %></td><td class="num"><%= i.days %></td></tr>
+    <% }) %>
+  </table></div>
+<% }) %>
+<%- include('partials/foot') %>

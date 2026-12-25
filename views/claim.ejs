@@ -1,5 +1,8 @@
 <%- include('partials/head', { title: 'مطالبة ' + claim.claim_no }) %>
-<h1>مطالبة <%= claim.claim_no %> <span class="muted" style="font-size:14px"><%= claim.supplier_name %> · <%= {draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصمت', closed:'مقفولة'}[claim.status] || claim.status %></span></h1>
+<h1>مطالبة <%= claim.claim_no %> <span class="muted" style="font-size:14px"><%= claim.supplier_name %> · <%= {draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصم', closed:'مقفولة'}[claim.status] || claim.status %></span></h1>
+<% if (claim.request_days_late > 0) { %>
+  <div class="err">الطلب متأخر <%= claim.request_days_late %> يوم — آخر ميعاد كان <%= dt(claim.request_due_at) %>. الموزع ممكن يرفض المطالبة بسبب التأخير.</div>
+<% } %>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
 <div class="cards" style="margin-bottom:12px">
@@ -8,7 +11,7 @@
   <div class="card"><div class="l">اتخصم</div><div class="n num"><%= money(claim.credited) %></div></div>
   <div class="card"><div class="l">المتبقي</div><div class="n num"><%= money(claim.outstanding) %></div></div>
 </div>
-<p class="muted">الطلب قبل <%= dt(claim.request_due_at) %><%= claim.sent_at ? ' · اتبعتت ' + dt(claim.sent_at) : ' · لسه ما اتبعتتش' %><%= claim.collection_due_at ? ' · الاستلام قبل ' + dt(claim.collection_due_at) : '' %></p>
+<p class="muted">الطلب قبل <%= dt(claim.request_due_at) %><% if (claim.request_days_late > 0) { %> (متأخر <%= claim.request_days_late %> يوم)<% } %><%= claim.sent_at ? ' · اتبعتت ' + dt(claim.sent_at) : ' · لسه ما اتبعتتش' %><%= claim.collection_due_at ? ' · الاستلام قبل ' + dt(claim.collection_due_at) : '' %></p>
 <% if (claim.budget_override_note) { %><p class="muted">تجاوز السقف: <%= claim.budget_override_note %></p><% } %>
 
 <div class="scroll"><table>

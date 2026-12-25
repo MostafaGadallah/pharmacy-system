@@ -50,7 +50,15 @@ function budget(db, supplierId, month) {
         WHERE supplier_id = ? AND substr(created_at, 1, 7) = ? AND status <> 'rejected'`
     )
     .get(Number(supplierId), String(month)).total;
-  return { month, purchases, cap, used, remaining: cap - used };
+  // A row over the cap is not a broken counter: it is an approved overrun. The overshoot and
+  // the reasons travel with the budget so the screen can say so plainly.
+  const overrides = db
+    .prepare(
+      `SELECT claim_no, budget_override_note FROM supplier_claims
+        WHERE supplier_id = ? AND substr(created_at, 1, 7) = ? AND budget_override_note IS NOT NULL ORDER BY id`
+    )
+    .all(Number(supplierId), String(month));
+  return { month, purchases, cap, used, remaining: cap - used, over: used > cap, overshoot: Math.max(0, used - cap), overrides };
 }
 
 function nextClaimNo(db, supplierId) {
@@ -132,7 +140,18 @@ function getClaim(db, claimId) {
     .prepare('SELECT COALESCE(SUM(amount_piasters), 0) AS total FROM supplier_credit_notes WHERE claim_id = ?')
     .get(claim.id).total;
   const rejectedValue = lines.reduce((sum, l) => sum + l.rejected_qty * l.unit_cost_piasters, 0);
-  return { ...claim, lines, credited, rejectedValue, outstanding: claim.total_piasters - rejectedValue - credited };
+  const daysLate = (iso) => (iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : 0);
+  return {
+    ...claim,
+    lines,
+    credited,
+    rejectedValue,
+    outstanding: claim.total_piasters - rejectedValue - credited,
+    // A late request is what gets a claim refused at the counter, so the number of days is
+    // computed here and shown loudly rather than left for someone to work out from two dates.
+    request_days_late: claim.sent_at ? Math.max(0, daysLate(claim.request_due_at)) : Math.max(0, daysLate(claim.request_due_at)),
+    collection_days_late: claim.collection_due_at && !claim.collected_at ? Math.max(0, daysLate(claim.collection_due_at)) : 0,
+  };
 }
 
 // Sending starts the second clock: the distributor has 15 days from the request to collect.

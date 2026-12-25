@@ -13,18 +13,23 @@
     </select>
   </label>
 </form>
+<% var lateCount = batches.filter(function(b){ return b.days_late > 0; }).length; %>
+<% if (lateCount) { %>
+  <div class="err">في <%= lateCount %> دفعة عدّى عليها ميعاد الطلب (١٥ يوم من انتهاء الصلاحية). الموزع ممكن يرفض المطالبة، فسجّل السبب في الملاحظة.</div>
+<% } %>
 <% if (!batches.length) { %>
   <p class="muted">مفيش دفعات منتهية على الرف من المورد ده.</p>
 <% } else { %>
 <form method="post" action="/claims" class="invoice">
   <input type="hidden" name="supplier_id" value="<%= supplier.id %>">
   <div class="scroll"><table>
-    <thead><tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>على الرف</th><th>تكلفة الوحدة</th><th>الكمية للمطالبة</th></tr></thead>
+    <thead><tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>آخر ميعاد طلب</th><th>على الرف</th><th>تكلفة الوحدة</th><th>الكمية للمطالبة</th></tr></thead>
     <% batches.forEach(function(b){ %>
     <tr>
       <td><%= b.name_ar || b.name_en %></td>
       <td><%= b.batch_no %></td>
       <td class="num"><%= b.expiry_month %></td>
+      <td class="num" style="<%= b.days_late > 0 ? 'color:#a33;font-weight:700' : '' %>"><%= dt(b.request_due_at) %><%= b.days_late > 0 ? ' · متأخر ' + b.days_late + ' يوم' : '' %></td>
       <td class="num"><%= b.qty_on_hand %></td>
       <td class="num"><%= money(b.unit_cost_piasters) %></td>
       <td><input type="hidden" name="batch_id" value="<%= b.id %>"><input name="qty" inputmode="numeric" placeholder="0" style="width:90px"></td>

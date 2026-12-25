@@ -1,20 +1,28 @@
 <%- include('partials/head', { title: 'المطالبات' }) %>
 <h1>المطالبات</h1>
+<style>
+  .badge-late { display:inline-block; background:#a33; color:#fff; border-radius:4px; padding:1px 6px; font-size:11px; font-weight:700; margin-inline-start:4px; }
+  .badge-over { display:inline-block; background:#7a4a00; color:#fff; border-radius:4px; padding:1px 6px; font-size:11px; font-weight:700; }
+</style>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <p class="muted">المطالبة لازم توصل للموزع خلال ١٥ يوم من انتهاء الصلاحية، والموزع بيستلم خلال ١٥ يوم من الطلب. العدّادين على الصفحة، مش في دماغ حد.</p>
 
 <h2>سقف ٣٪ لشهر <%= month %></h2>
 <div class="scroll"><table>
-  <thead><tr><th>المورد</th><th>مشتريات الشهر</th><th>السقف ٣٪</th><th>المستخدم</th><th>الباقي</th><th></th></tr></thead>
-  <% budgets.forEach(function(b){ %>
+  <thead><tr><th>المورد</th><th>مشتريات الشهر</th><th>السقف ٣٪</th><th>المستخدم</th><th>الباقي</th><th>التجاوز</th><th></th></tr></thead>
+  <% budgets.forEach(function(b){ var over = b.used > b.cap; %>
   <tr>
-    <td><%= b.supplier.name %></td>
+    <td><%= b.supplier.name %><% if (over) { %> <span class="badge-over">تجاوز معتمد</span><% } %></td>
     <td class="num"><%= money(b.purchases) %></td>
     <td class="num"><%= money(b.cap) %></td>
     <td class="num"><%= money(b.used) %></td>
-    <td class="num"><strong><%= money(b.remaining) %></strong></td>
+    <td class="num"><strong><%= money(over ? 0 : b.remaining) %></strong></td>
+    <td class="num"><%= over ? 'تجاوز ' + money(b.used - b.cap) : '—' %></td>
     <td><a href="/claims/new?supplier_id=<%= b.supplier.id %>">مطالبة جديدة</a></td>
   </tr>
+  <% if (over && b.overrides.length) { %>
+  <tr><td colspan="7" class="muted" style="font-size:12px">سبب التجاوز: <% b.overrides.forEach(function(o){ %><%= o.claim_no %> — <%= o.budget_override_note %> <% }) %></td></tr>
+  <% } %>
   <% }) %>
 </table></div>
 
@@ -23,15 +31,17 @@
 <div class="scroll"><table>
   <thead><tr><th>رقم</th><th>المورد</th><th>القيمة</th><th>الحالة</th><th>طلب قبل</th><th>استلام قبل</th><th></th></tr></thead>
   <% claims.forEach(function(c){ %>
-  <% var requestLate = !c.sent_at && c.request_due_at < new Date().toISOString(); %>
-  <% var collectionLate = c.collection_due_at && !c.collected_at && c.collection_due_at < new Date().toISOString(); %>
+  <%# A request is late whether or not it has been sent: a claim sent 70 days after the deadline
+      was late the day it went out, and that is the thing a distributor refuses it for. %>
+  <% var requestLate = c.request_days_late > 0; %>
+  <% var collectionLate = c.collection_days_late > 0; %>
   <tr>
     <td><a href="/claims/<%= c.id %>"><%= c.claim_no %></a></td>
     <td><%= c.supplier_name %></td>
     <td class="num"><%= money(c.total_piasters) %></td>
-    <td><%= {draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصمت', closed:'مقفولة'}[c.status] || c.status %></td>
-    <td class="num" style="<%= requestLate ? 'color:#a33;font-weight:700' : '' %>"><%= dt(c.request_due_at) %><%= requestLate ? ' متأخر' : '' %></td>
-    <td class="num" style="<%= collectionLate ? 'color:#a33;font-weight:700' : '' %>"><%= c.collection_due_at ? dt(c.collection_due_at) : '—' %><%= collectionLate ? ' متأخر' : '' %></td>
+    <td><%= {draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصم', closed:'مقفولة'}[c.status] || c.status %></td>
+    <td class="num" style="<%= requestLate ? 'color:#a33;font-weight:700' : '' %>"><%= dt(c.request_due_at) %><% if (requestLate) { %> <span class="badge-late">متأخر <%= c.request_days_late %> يوم</span><% } %></td>
+    <td class="num" style="<%= collectionLate ? 'color:#a33;font-weight:700' : '' %>"><%= c.collection_due_at ? dt(c.collection_due_at) : '—' %><% if (collectionLate) { %> <span class="badge-late">متأخر <%= c.collection_days_late %> يوم</span><% } %></td>
     <td><a href="/claims/<%= c.id %>">فتح</a></td>
   </tr>
   <% }) %>

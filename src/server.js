@@ -15,6 +15,8 @@ const receipt = require('./services/receipt');
 const credit = require('./services/credit');
 const reorder = require('./services/reorder');
 const claims = require('./services/claims');
+const dues = require('./services/dues');
+const margin = require('./services/margin');
 const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
@@ -507,7 +509,15 @@ app.get('/claims', requireUser, (req, res) => {
   const month = new Date().toISOString().slice(0, 7);
   const suppliers = db.prepare('SELECT * FROM suppliers ORDER BY name').all();
   res.render('claims', {
-    claims: claims.listClaims(db),
+    claims: claims.listClaims(db).map((claim) => ({
+      ...claim,
+      request_days_late: claim.sent_at || claim.request_due_at < new Date().toISOString()
+        ? Math.max(0, Math.floor((Date.now() - new Date(claim.request_due_at).getTime()) / 86400000))
+        : 0,
+      collection_days_late: claim.collection_due_at && !claim.collected_at
+        ? Math.max(0, Math.floor((Date.now() - new Date(claim.collection_due_at).getTime()) / 86400000))
+        : 0,
+    })),
     suppliers,
     budgets: suppliers.map((s) => ({ supplier: s, ...claims.budget(db, s.id, month) })),
     month,
@@ -529,7 +539,11 @@ app.get('/claims/new', requireUser, (req, res) => {
         WHERE b.supplier_id = ? AND b.qty_on_hand > 0 AND b.expiry_month <= ?
         ORDER BY b.expiry_month, i.name_en`
     )
-    .all(supplier.id, month);
+    .all(supplier.id, month)
+    .map((batch) => {
+      const due = claims.requestDueAt(batch.expiry_month);
+      return { ...batch, request_due_at: due, days_late: Math.max(0, Math.floor((Date.now() - new Date(due).getTime()) / 86400000)) };
+    });
   res.render('claim_new', {
     supplier,
     suppliers,
@@ -613,6 +627,34 @@ app.post('/claims/:id/credit-notes', requireUser, (req, res) => {
     const messages = { credit_note_exceeds_outstanding: 'المبلغ أكبر من المتبقي على المطالبة', credit_note_amount_invalid: 'المبلغ غلط' };
     res.redirect(`/claims/${req.params.id}?error=${encodeURIComponent(messages[error.message] ?? error.message)}`);
   }
+});
+
+// What the pharmacy owes each distributor, aged. Payments settle the oldest invoice first, so
+// the ageing shows the debt that has been sitting longest instead of flattering the total.
+app.get('/dues', requireUser, (req, res) => {
+  res.render('dues', { rows: dues.supplierDues(db), buckets: dues.BUCKETS, saved: req.query.saved === '1', error: req.query.error ?? null });
+});
+
+app.post('/dues/payments', requireUser, (req, res) => {
+  try {
+    dues.recordSupplierPayment(db, {
+      supplierId: Number(req.body.supplier_id),
+      amountPiasters: Math.round(Number(req.body.amount ?? 0) * 100),
+      method: String(req.body.method ?? 'bank'),
+      note: String(req.body.note ?? '').trim() || null,
+      userId: req.user.id,
+    });
+    res.redirect('/dues?saved=1');
+  } catch (error) {
+    res.redirect('/dues?error=' + encodeURIComponent(error.message === 'supplier_payment_invalid' ? 'المبلغ غلط' : error.message));
+  }
+});
+
+// The margin report reads what the till froze: revenue net, cost from the batches that were
+// actually taken. It never re-prices a past sale from today's cost.
+app.get('/margin', requireUser, (req, res) => {
+  const month = String(req.query.month ?? new Date().toISOString().slice(0, 7));
+  res.render('margin', { month, report: margin.monthMargin(db, month), items: margin.itemMargins(db, month) });
 });
 
 app.get('/items', requireUser, (req, res) => {

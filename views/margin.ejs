@@ -1,0 +1,20 @@
+<%- include('partials/head', { title: 'الهامش' }) %>
+<h1>الهامش</h1>
+<form method="get" action="/margin" class="row" style="margin-bottom:12px">
+  <label>الشهر <input name="month" value="<%= month %>" placeholder="2026-12" style="width:130px" dir="ltr"></label>
+  <button class="ghost">اعرض</button>
+</form>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">إيراد</div><div class="n num"><%= money(report.revenue) %></div></div>
+  <div class="card"><div class="l">تكلفة</div><div class="n num"><%= money(report.cost) %></div></div>
+  <div class="card"><div class="l">هامش</div><div class="n num"><%= money(report.margin) %></div></div>
+  <div class="card"><div class="l">وحدات</div><div class="n num"><%= report.units %></div></div>
+</div>
+<p class="muted">الإيراد هو الصافي اللي دفعه العميل، والتكلفة هي تكلفة الدفعات اللي اتصرفت فعلًا. الفواتير الملغية مش داخلة، والتقرير مش بيعيد تسعير بيع قديم بسعر النهارده.</p>
+<div class="scroll"><table>
+  <thead><tr><th>الصنف</th><th>وحدات</th><th>إيراد</th><th>تكلفة</th><th>هامش</th></tr></thead>
+  <% items.forEach(function(i){ %>
+  <tr><td><%= i.name_ar || i.name_en %></td><td class="num"><%= i.units %></td><td class="num"><%= money(i.revenue) %></td><td class="num"><%= money(i.cost) %></td><td class="num"><strong><%= money(i.margin) %></strong></td></tr>
+  <% }) %>
+</table></div>
+<%- include('partials/foot') %>
