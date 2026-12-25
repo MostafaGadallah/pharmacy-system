@@ -40,7 +40,7 @@
   <% report.lines.forEach(function(l){ %>
     <tr><td><%= l.name_ar || l.name_en %></td><td><%= l.batch_no %></td><td><%= l.expiry_month %></td>
     <td><%= l.system_qty %></td><td><%= l.counted_qty %></td><td><%= variance(l.delta) %></td>
-    <td dir="ltr"><%= money(l.variance_cost_piasters || 0) %></td><td dir="ltr"><%= money(l.variance_sale_piasters || 0) %></td><td><%= ({unposted_receipt:'فاتورة مش متسجلة', unapplied_return:'مرتجع مش متطبق', dispensing_error:'خطأ صرف', shortage:'نقص', other:'تاني'}[l.cause_code] || '—') %><%= l.reason ? ' — ' + l.reason : '' %></td></tr>
+    <td dir="ltr"><%= money(l.variance_cost_piasters || 0) %></td><td dir="ltr"><%= money(l.variance_sale_piasters || 0) %></td><td><%= causeLabel(l.cause_code) %><%= l.reason ? ' — ' + l.reason : '' %></td></tr>
   <% }) %>
   </tbody>
 </table>
@@ -53,7 +53,7 @@
 
 <h2>أسباب الفروق</h2>
 <% if (!report.lines.length) { %><p>—</p><% } else { %>
-<p><% Object.keys(report.causes).forEach(function(k){ %><%= ({unposted_receipt:'فاتورة مش متسجلة', unapplied_return:'مرتجع مش متطبق', dispensing_error:'خطأ صرف', shortage:'نقص', other:'تاني', unset:'بدون سبب'}[k] || k) %>: <%= report.causes[k] %> · <% }) %></p>
+<p><% Object.keys(report.causes).forEach(function(k){ %><%= k === 'unset' ? 'بدون سبب' : causeLabel(k) %>: <%= report.causes[k] %> · <% }) %></p>
 <% } %>
 
 <h2>مين كان على الكاونتر في الفترة</h2>

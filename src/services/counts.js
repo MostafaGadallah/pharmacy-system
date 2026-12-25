@@ -6,7 +6,35 @@ const { postMovement } = require('./ledger');
 const nowIso = () => new Date().toISOString();
 const DECISIONS = new Set(['pending', 'charged', 'logged', 'written_off']);
 const SCOPES = new Set(['zone', 'items', 'fast_movers', 'high_value']);
-const CAUSES = new Set(['unposted_receipt', 'unapplied_return', 'dispensing_error', 'shortage', 'other']);
+// A variance has a direction, and the reason has to match it: a shelf holding more than the
+// books cannot be explained by an unrecorded sale, and a shelf holding less cannot be explained
+// by a delivery that arrived and was never entered. Filing a surplus under a shortage cause is
+// how a count ends up blaming someone for stock that is standing right there.
+const CAUSES = new Set([
+  'unposted_receipt', 'unapplied_return', 'over_delivery', 'entry_error',
+  'unrecorded_sale', 'dispensing_error', 'shortage', 'other',
+]);
+const CAUSE_DIR = {
+  unposted_receipt: 'surplus',
+  unapplied_return: 'surplus',
+  over_delivery: 'surplus',
+  entry_error: 'both',
+  unrecorded_sale: 'shortage',
+  dispensing_error: 'shortage',
+  shortage: 'shortage',
+  other: 'both',
+};
+const CAUSE_OPTIONS = [
+  ['', 'بدون سبب', 'both'],
+  ['unposted_receipt', 'فاتورة شراء مش متسجلة', 'surplus'],
+  ['unapplied_return', 'مرتجع مش متطبق', 'surplus'],
+  ['over_delivery', 'زيادة في التسليم', 'surplus'],
+  ['entry_error', 'خطأ في التسجيل', 'both'],
+  ['unrecorded_sale', 'بيع مش متسجل', 'shortage'],
+  ['dispensing_error', 'خطأ صرف', 'shortage'],
+  ['shortage', 'فاقد', 'shortage'],
+  ['other', 'حاجة تانية', 'both'],
+];
 const CYCLE_LIMIT = 30;
 
 function previousClosedCount(db) {
@@ -115,6 +143,13 @@ function recordCountLine(db, { countId, batchId, countedQty, reason = null, caus
     if (causeCode && !CAUSES.has(causeCode)) throw new Error('cause_invalid');
     const batch = db.prepare('SELECT * FROM batches WHERE id = ?').get(Number(batchId));
     if (!batch) throw new Error('batch_not_found');
+    // The reason has to fit the direction of the difference, checked here rather than in the
+    // form so a direct post cannot file a surplus under a shortage.
+    const dir = CAUSE_DIR[causeCode];
+    if (dir && dir !== 'both' && qty !== batch.qty_on_hand) {
+      const actual = qty > batch.qty_on_hand ? 'surplus' : 'shortage';
+      if (dir !== actual) throw new Error('cause_direction_invalid');
+    }
     const item = db.prepare('SELECT * FROM items WHERE id = ?').get(batch.item_id);
     const salePrice = item?.default_price_piasters ?? 0;
 
@@ -320,7 +355,7 @@ function cancelCount(db, { countId, userId = null, note = null }) {
   });
 }
 
-module.exports = {
+module.exports = { CAUSE_OPTIONS, CAUSE_DIR,
   startCount, getOpenCount, countLines, searchBatches, recordCountLine, closeCount,
   countSummary, shiftsInPeriod, itemShiftSales, shortageReport, decide, DECISIONS,
   worksheet, recordWorksheet, cancelCount, scopeItems, SCOPES, CAUSES,

@@ -46,6 +46,8 @@ app.use((req, res, next) => {
   // A count variance has a direction, and the direction is the whole point: a shelf holding more
   // than the books is a surplus (زيادة), not a loss. Printing a bare 12 lets an owner read a
   // surplus as a shortage and charge someone for it.
+  const CAUSE_LABELS = Object.fromEntries(counts.CAUSE_OPTIONS.map(([code, label]) => [code, label]));
+  res.locals.causeLabel = (code) => CAUSE_LABELS[code] || '—';
   res.locals.variance = (delta) => {
     const n = Number(delta) || 0;
     if (n === 0) return '0';
@@ -536,7 +538,12 @@ app.post('/reorder/points', requireUser, (req, res) => {
 // Claims: the paper sent to a distributor for expired stock, with the two decree clocks on
 // the page rather than in someone's head.
 app.get('/claims', requireUser, (req, res) => {
-  const month = new Date().toISOString().slice(0, 7);
+  // The 3% pot is per month, so the screen has to be able to look at a month that is not this
+  // one: on the first of the month the owner still needs last month's budget and what he used
+  // of it. The builder itself always files into the current month, because that is the month
+  // the claim is made in.
+  const asked = String(req.query.month ?? '');
+  const month = /^\d{4}-\d{2}$/.test(asked) ? asked : new Date().toISOString().slice(0, 7);
   const suppliers = db.prepare('SELECT * FROM suppliers ORDER BY name').all();
   res.render('claims', {
     claims: claims.listClaims(db).map((claim) => ({
@@ -783,14 +790,7 @@ app.get('/counts/:id', requireUser, (req, res) => {
     worksheet: counts.worksheet(db, count.id),
     lines: counts.countLines(db, count.id),
     summary: counts.countSummary(db, count.id),
-    causes: [
-      ['', 'بدون سبب'],
-      ['unposted_receipt', 'فاتورة شراء مش متسجلة'],
-      ['unapplied_return', 'مرتجع مش متطبق'],
-      ['dispensing_error', 'خطأ صرف'],
-      ['shortage', 'نقص'],
-      ['other', 'حاجة تانية'],
-    ],
+    causes: counts.CAUSE_OPTIONS,
   });
 });
 

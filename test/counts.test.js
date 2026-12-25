@@ -231,10 +231,34 @@ test('phase 3b check: every variance line can carry a cause code, and the report
     () => counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'stolen' }),
     /cause_invalid/
   );
-  counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'unposted_receipt', reason: 'فاتورة المورد', userId: 1 });
+  // The reason has to fit the direction: 8 counted against 10 on the books is a shortage, and a
+  // missing purchase receipt cannot explain a shelf that holds less than the books.
+  assert.throws(
+    () => counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'unposted_receipt' }),
+    /cause_direction_invalid/
+  );
+  counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 8, causeCode: 'unrecorded_sale', reason: 'بيع مش متسجل', userId: 1 });
   counts.closeCount(db, { countId: count.id, userId: 1 });
 
   const report = counts.shortageReport(db, count.id);
-  assert.equal(report.lines[0].cause_code, 'unposted_receipt');
-  assert.deepEqual(report.causes, { unposted_receipt: 1 });
+  assert.equal(report.lines[0].cause_code, 'unrecorded_sale');
+  assert.deepEqual(report.causes, { unrecorded_sale: 1 });
+});
+
+test('count check: a surplus takes a surplus reason and a shortage takes a shortage reason', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 10);
+  const batch = db.prepare('SELECT * FROM batches WHERE item_id = ?').get(item.id);
+  const count = counts.startCount(db, { userId: 1, scopeType: 'items', itemIds: [item.id] });
+
+  assert.throws(
+    () => counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 12, causeCode: 'unrecorded_sale' }),
+    /cause_direction_invalid/
+  );
+  const line = counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 12, causeCode: 'over_delivery', userId: 1 });
+  assert.equal(line.counted_qty, 12);
+  // A reason that fits either direction is accepted on both.
+  counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 7, causeCode: 'entry_error', userId: 1 });
+  // And no cause at all is always allowed: the count can be closed undecided.
+  counts.recordCountLine(db, { countId: count.id, batchId: batch.id, countedQty: 10, causeCode: null, userId: 1 });
 });

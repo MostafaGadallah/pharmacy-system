@@ -22,12 +22,37 @@
       <td><%= w.name_ar || w.name_en %></td><td><%= w.batch_no %></td><td class="num"><%= w.expiry_month %></td>
       <td class="num"><%= w.qty_on_hand %></td>
       <td><input type="hidden" name="batch_id" value="<%= w.batch_id %>"><input name="counted" inputmode="numeric" value="<%= w.counted_qty === null ? '' : w.counted_qty %>" style="width:90px" placeholder="—"></td>
-      <td><select name="cause" style="width:190px"><% causes.forEach(function(c){ %><option value="<%= c[0] %>" <%= w.cause_code === c[0] ? 'selected' : '' %>><%= c[1] %></option><% }) %></select></td>
+      <td><select name="cause" class="cause" data-system="<%= w.qty_on_hand %>" style="width:190px"><% causes.forEach(function(c){ %><option value="<%= c[0] %>" data-dir="<%= c[2] %>" <%= w.cause_code === c[0] ? 'selected' : '' %>><%= c[1] %></option><% }) %></select></td>
     </tr>
     <% }) %>
   </table></div>
   <div class="row"><button>حفظ الكشف</button><span class="muted">مفيش أي حركة مخزن قبل الاعتماد.</span></div>
 </form>
+<script>
+  // The reason has to fit the direction: a surplus cannot be explained by an unrecorded sale,
+  // and a shortage cannot be explained by a delivery that never got entered. Options that do not
+  // fit the number typed in the row are hidden as soon as the row knows which way it went.
+  document.querySelectorAll('tr').forEach(function (row) {
+    var counted = row.querySelector('input[name=counted]');
+    var select = row.querySelector('select.cause');
+    if (!counted || !select) return;
+    function fit() {
+      var system = Number(select.dataset.system || 0);
+      var typed = counted.value.trim();
+      var dir = typed === '' ? 'both' : (Number(typed) > system ? 'surplus' : (Number(typed) < system ? 'shortage' : 'both'));
+      var keep = select.value;
+      Array.prototype.forEach.call(select.options, function (option) {
+        var ok = option.dataset.dir === 'both' || option.dataset.dir === dir;
+        option.hidden = !ok;
+        option.disabled = !ok;
+      });
+      var chosen = select.querySelector('option[value="' + keep + '"]');
+      if (chosen && chosen.disabled) select.value = '';
+    }
+    counted.addEventListener('input', fit);
+    fit();
+  });
+</script>
 <% } %>
 
 <h2>عدّ بالباركود أو البحث</h2>
