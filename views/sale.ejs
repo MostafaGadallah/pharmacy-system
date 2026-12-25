@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'بيع ' + sale.id }) %>
-<h1>بيع <%= sale.id %></h1>
+<h1>بيع <%= sale.id %> <a href="/sales/<%= sale.id %>/receipt?print=1" style="font-size:14px;margin-inline-start:10px">طباعة الإيصال</a></h1>
 <div class="cards" style="margin-bottom:12px">
   <div class="card"><div class="l">الإجمالي</div><div class="n num"><%= money(sale.total_piasters) %></div></div>
   <div class="card"><div class="l">خصم</div><div class="n num"><%= money(sale.discount_piasters) %> (<%= (sale.discount_bp/100) %>%)</div></div>

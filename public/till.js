@@ -134,7 +134,12 @@
         address: addressEl.value,
         paymentMethod: paymentEl.value,
       });
-      payMsg.innerHTML = `<span style="color:#1f4d2b">تم البيع رقم <a href="/sales/${result.saleId}">${result.saleId}</a> — المطلوب ${money(result.totals.totalPiasters)} · هامش ${money(result.totals.marginPiasters)}</span>`;
+      // One action after a sale: open the receipt and let the browser print it. The same
+      // action prints to PDF with no printer attached, so the layout can be checked today.
+      payMsg.innerHTML = `<span style="color:#1f4d2b">تم البيع رقم <a href="/sales/${result.saleId}">${result.saleId}</a> — المطلوب ${money(result.totals.totalPiasters)} · هامش ${money(result.totals.marginPiasters)}</span>
+        <button type="button" id="printBtn" style="margin-inline-start:8px">طباعة الإيصال (F10)</button>`;
+      state.lastSaleId = result.saleId;
+      document.getElementById('printBtn').addEventListener('click', printReceipt);
       state.cart = [];
       addressEl.value = '';
       refresh();
@@ -142,6 +147,11 @@
     } catch (error) {
       payMsg.innerHTML = `<span style="color:#a33">${error.message === 'delivery_address_required' ? 'الدليفري محتاج عنوان' : error.message}</span>`;
     }
+  }
+
+  function printReceipt() {
+    if (!state.lastSaleId) return;
+    window.open(`/sales/${state.lastSaleId}/receipt?print=1`, '_blank');
   }
 
   function clearCart() {
@@ -216,6 +226,7 @@
     if (event.key === 'F2') { event.preventDefault(); codeEl.focus(); codeEl.select(); }
     else if (event.key === 'F3') { event.preventDefault(); document.getElementById('qty')?.focus(); }
     else if (event.key === 'F4') { event.preventDefault(); customerEl.focus(); }
+    else if (event.key === 'F10') { event.preventDefault(); printReceipt(); }
     else if (event.key === 'F5') { event.preventDefault(); sourceEl.focus(); }
     else if (event.key === 'F6') { event.preventDefault(); document.getElementById('holdBtn')?.click(); }
     else if (event.key === 'F7') { event.preventDefault(); openCamera(); }

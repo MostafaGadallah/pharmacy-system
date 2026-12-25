@@ -90,6 +90,14 @@ Nothing moves until approval. Recording lines writes only count lines; the ledge
 
 Every variance line carries a cause: unposted receipt, unapplied return, dispensing error, shortage, or other, with the free-text reason kept beside it. The report groups the causes and shows each line's cause next to the shift attribution, so a shortage that is really a missing purchase invoice reads as one instead of as loss.
 
+## The receipt
+
+A sale ends with one action: `F10`, or the print button beside the confirmation, opens `/sales/:id/receipt?print=1` and the browser's own print dialog. That dialog prints to paper or to PDF, so the layout can be checked with no printer attached, and a real printer later needs no code change and no extra step. Silent printing, if he ever wants it, is Chrome's `--kiosk-printing` flag; nothing in the app changes.
+
+The page is laid out in millimetres for thermal paper at **80mm or 58mm**, whichever Settings says. Chrome does not accept `auto` as a page length, so the page starts at the roll width and a full roll length, and a small script measures the rendered receipt and rewrites `@page size` to the exact height before printing. That gives a correctly sized PDF today and an exact cut on a roll later, instead of a fixed page that wastes half the roll or splits a long sale onto a second page. No page margins, no fixed pixel widths, and long item names wrap instead of pushing the layout wider.
+
+Everything on the receipt is a Settings value, never code: pharmacy name, address, phone, tax registration number, footer line, logo, and paper width. The template is `views/receipt.ejs`; its print stylesheet is inline at the top of that file. The logo is an upload from Settings: the browser reads the image and posts it as a data URL, so there is no file on disk and no multipart parser, and only an image under 300 KB is accepted.
+
 Decisions phase 3 settled: a count's period is derived, never typed; variance is valued at cost and at sale price using the price snapshot at count time; the register numbers by expiry year; timestamps are stored in UTC and displayed in Africa/Cairo.
 
 **Holds at the till.** A customer asks for the last units, so the pharmacist holds them: `F6`, or the hold button beside the scanned item. A hold is not a stock movement. It takes units out of what can be sold (sellable = on hand minus held), it is allocated to specific batches in expiry order exactly like a sale would be, and it expires after the hold duration in Settings (24 hours by default). An expired hold releases itself, an expired batch releases any hold on it, and the owner can release one early. The till shows on hand, held and available separately, and a sale can never reach into held units.

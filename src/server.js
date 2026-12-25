@@ -11,6 +11,7 @@ const { resolveBarcode, recordSale, recordReturn, cancelSale, updateDeliveryStat
 const { openShift, closeShift } = require('./services/shifts');
 const register = require('./services/register');
 const counts = require('./services/counts');
+const receipt = require('./services/receipt');
 const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
@@ -205,6 +206,36 @@ app.get('/sales', requireUser, (req, res) => {
     )
     .all();
   res.render('sales', { sales });
+});
+
+// The receipt page. It is a plain page with a print stylesheet, so the browser's own
+// dialog prints it to paper or to PDF: no printer needed to check the layout, and no
+// second code path when a printer does arrive. ?print=1 opens the dialog straight away,
+// which is the one action the till takes after a sale.
+app.get('/sales/:id/receipt', requireUser, (req, res) => {
+  const sale = db
+    .prepare(
+      `SELECT s.*, c.name AS customer_name FROM sales s LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = ?`
+    )
+    .get(Number(req.params.id));
+  if (!sale) return res.status(404).send('البيع مش موجود');
+  const lines = db
+    .prepare(
+      `SELECT l.*, i.name_ar, i.name_en FROM sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = ? ORDER BY l.id`
+    )
+    .all(sale.id)
+    .map((line) => {
+      const allocations = db
+        .prepare(
+          `SELECT b.batch_no, b.expiry_month FROM batch_allocations a JOIN batches b ON b.id = a.batch_id
+            WHERE a.sale_line_id = ? ORDER BY b.expiry_month`
+        )
+        .all(line.id);
+      const batchNos = [...new Set(allocations.map((a) => a.batch_no))];
+      return { ...line, batch_no: batchNos.join(' + ') || '—', expiry_month: allocations[0]?.expiry_month ?? '—' };
+    });
+  const settings = receipt.readReceiptSettings(db);
+  res.render('receipt', { sale, lines, settings, paper: settings.paper, autoPrint: req.query.print === '1' });
 });
 
 app.get('/sales/:id', requireUser, (req, res) => {
@@ -559,18 +590,27 @@ app.post('/counts/:id/decision', requireUser, (req, res) => {
 });
 
 app.get('/settings', requireUser, (req, res) => {
-  res.render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: req.query.saved === '1', error: null });
+  res.render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: req.query.saved === '1', error: null });
 });
 
 app.post('/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'owner') return res.status(403).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
+  if (req.user.role !== 'owner') return res.status(403).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
   const name = String(req.body.pharmacy_name ?? '').trim();
   if (!name) return res.status(400).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: false, error: 'الاسم مطلوب' });
   const hours = Number(req.body.hold_hours ?? 24);
-  if (!Number.isFinite(hours) || hours <= 0 || hours > 720) return res.status(400).render('settings', { pharmacy: name, holdHours: holds.holdHours(db), saved: false, error: 'مدة الحجز لازم تكون بين ساعة و٧٢٠ ساعة' });
-  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('pharmacy_name', name);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 720) return res.status(400).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: false, error: 'مدة الحجز لازم تكون بين ساعة و٧٢٠ ساعة' });
+  try {
+    receipt.saveReceiptSettings(db, { userId: req.user.id, input: req.body });
+  } catch (error) {
+    const messages = {
+      paper_width_invalid: 'عرض الورق لازم يكون ٥٨ أو ٨٠ مم',
+      pharmacy_name_required: 'الاسم مطلوب',
+      logo_must_be_an_image: 'اللوجو لازم يكون صورة',
+      logo_too_large: 'اللوجو كبير أوي، خليه أصغر من ٣٠٠ كيلوبايت',
+    };
+    return res.status(400).render('settings', { receipt: receipt.readReceiptSettings(db), holdHours: holds.holdHours(db), saved: false, error: messages[error.message] ?? error.message });
+  }
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('hold_hours', String(hours));
-  audit(db, { userId: req.user.id, action: 'settings.updated', entity: 'settings', entityId: 'pharmacy_name', after: { value: name } });
   res.redirect('/settings?saved=1');
 });
 

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إيصال <%= sale.id %></title>
+<style>
+  /* Everything here is sized in millimetres so the receipt matches the paper roll.
+     @page size is the paper width and an automatic height: a receipt is as long as it is. */
+  /* Chrome does not accept "auto" as the page length, so the fallback is a full roll
+     length; the script at the bottom measures the receipt and replaces this with the
+     exact height before anything is printed. The paper width is the setting. */
+  @page { size: <%= paper.widthMm %>mm 297mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { color: #000; font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif; }
+  .receipt {
+    width: <%= paper.widthMm %>mm;
+    padding: <%= paper.paddingMm %>mm;
+    font-size: <%= paper.basePx %>px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .logo { display: block; max-width: 60%; max-height: 18mm; margin: 0 auto <%= paper.gapMm %>mm; object-fit: contain; }
+  .shop { text-align: center; font-weight: 700; font-size: <%= paper.namePx %>px; line-height: 1.25; }
+  .meta { text-align: center; font-size: <%= paper.basePx - 1 %>px; }
+  .rule { border: 0; border-top: 1px dashed #000; margin: <%= paper.gapMm %>mm 0; }
+  .kv { display: flex; justify-content: space-between; gap: 2mm; }
+  .kv span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { text-align: right; padding: 0.6mm 0; vertical-align: top; }
+  th { font-size: <%= paper.basePx - 1 %>px; border-bottom: 1px solid #000; }
+  td.num, th.num { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  col.qty { width: 14%; } col.price { width: 22%; } col.total { width: 24%; }
+  .item { padding-top: 1mm; }
+  .item-name { font-weight: 600; }
+  .item-sub { font-size: <%= paper.basePx - 1.5 %>px; }
+  .total { font-weight: 700; font-size: <%= paper.namePx - 1 %>px; }
+  .footer { text-align: center; font-size: <%= paper.basePx - 1 %>px; }
+  .noprint { margin: 4mm auto; text-align: center; }
+  @media print {
+    .noprint { display: none !important; }
+    html, body { width: <%= paper.widthMm %>mm; }
+  }
+  @media screen {
+    body { background: #f2f2f2; }
+    .receipt { background: #fff; margin: 6mm auto; box-shadow: 0 1px 6px rgba(0,0,0,.18); }
+  }
+</style>
+</head>
+<body>
+<div class="noprint">
+  <button onclick="window.print()" style="padding:8px 18px;font-size:15px;cursor:pointer">طباعة (Ctrl+P)</button>
+  <a href="/sales/<%= sale.id %>" style="margin-inline-start:12px">رجوع للبيع</a>
+</div>
+<div class="receipt">
+  <% if (settings.pharmacy_logo) { %><img class="logo" src="<%= settings.pharmacy_logo %>" alt=""><% } %>
+  <div class="shop"><%= settings.pharmacy_name %></div>
+  <% if (settings.pharmacy_address) { %><div class="meta"><%= settings.pharmacy_address %></div><% } %>
+  <% if (settings.pharmacy_phone) { %><div class="meta">ت: <%= settings.pharmacy_phone %></div><% } %>
+  <% if (settings.pharmacy_tax_no) { %><div class="meta">رقم التسجيل الضريبي: <%= settings.pharmacy_tax_no %></div><% } %>
+  <hr class="rule">
+  <div class="kv"><span>إيصال رقم</span><span><%= sale.id %></span></div>
+  <div class="kv"><span>التاريخ</span><span><%= dt(sale.occurred_at) %></span></div>
+  <% if (sale.customer_name) { %><div class="kv"><span>العميل</span><span><%= sale.customer_name %></span></div><% } %>
+  <hr class="rule">
+  <table>
+    <colgroup><col><col class="qty"><col class="price"><col class="total"></colgroup>
+    <thead><tr><th>الصنف</th><th class="num">كمية</th><th class="num">سعر</th><th class="num">إجمالي</th></tr></thead>
+    <tbody>
+    <% lines.forEach(function(l){ %>
+      <tr class="item">
+        <td colspan="4">
+          <div class="item-name"><%= l.name_ar || l.name_en %></div>
+          <div class="item-sub"><%= l.batch_no %> · ينتهي <%= l.expiry_month %></div>
+        </td>
+      </tr>
+      <tr>
+        <td></td>
+        <td class="num"><%= l.qty %></td>
+        <td class="num"><%= money(l.unit_price_piasters) %></td>
+        <td class="num"><%= money(l.net_piasters) %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <hr class="rule">
+  <div class="kv"><span>الإجمالي</span><span><%= money(sale.subtotal_piasters) %></span></div>
+  <% if (sale.discount_piasters) { %><div class="kv"><span>خصم <%= sale.discount_bp ? (sale.discount_bp / 100) + '%' : '' %></span><span>-<%= money(sale.discount_piasters) %></span></div><% } %>
+  <div class="kv total"><span>المطلوب</span><span><%= money(sale.total_piasters) %></span></div>
+  <div class="kv"><span>الدفع</span><span><%= {cash:'كاش', card:'فيزا', wallet:'محفظة', credit:'على الحساب'}[sale.payment_method] || sale.payment_method %></span></div>
+  <% if (sale.source !== 'walk_in') { %><div class="kv"><span>مصدر الطلب</span><span><%= {phone:'تليفون', delivery:'دليفري'}[sale.source] || sale.source %></span></div><% } %>
+  <% if (sale.address_text) { %><div class="kv"><span>العنوان</span><span><%= sale.address_text %></span></div><% } %>
+  <% if (settings.receipt_footer) { %><hr class="rule"><div class="footer"><%= settings.receipt_footer %></div><% } %>
+</div>
+<script>
+  // A receipt is as long as it is, and no CSS page length can know that. Measuring the
+  // rendered receipt and writing the page size from it gives an exact PDF today and an
+  // exact cut on a roll later, instead of a fixed page that either wastes half the roll
+  // or splits a long sale onto a second page.
+  (function () {
+    function fitPage() {
+      var sheet = document.querySelector('.receipt');
+      if (!sheet) return;
+      var heightMm = Math.ceil((sheet.getBoundingClientRect().height * 25.4) / 96) + 2;
+      var style = document.getElementById('pageFit');
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'pageFit';
+        document.head.appendChild(style);
+      }
+      style.textContent = '@page { size: <%= paper.widthMm %>mm ' + heightMm + 'mm; margin: 0; }';
+    }
+    fitPage();
+    window.addEventListener('beforeprint', fitPage);
+  })();
+</script>
+<% if (autoPrint) { %><script>window.addEventListener('load', function(){ window.print(); });</script><% } %>
+</body>
+</html>

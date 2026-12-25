@@ -2,9 +2,51 @@
 <h1>الإعدادات</h1>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
-<form method="post" action="/settings" class="invoice" style="max-width:520px">
-  <label>اسم الصيدلية (يظهر على نسخة التفتيش)<input name="pharmacy_name" value="<%= pharmacy %>" required></label>
-  <label style="margin-top:8px">مدة الحجز الافتراضية بالساعات<input name="hold_hours" inputmode="numeric" value="<%= holdHours %>" required></label>
-  <div class="row"><button>حفظ</button></div>
+<form method="post" action="/settings" class="invoice" style="max-width:560px" id="settingsForm">
+  <h2 style="margin-top:0">الإيصال</h2>
+  <p class="muted">كل حاجة على الإيصال بتتظبط من هنا، مش من الكود. اللوجو صورة بترفعها، مش ملف بيتحط في المشروع.</p>
+  <label>اسم الصيدلية<input name="pharmacy_name" value="<%= receipt.pharmacy_name %>" required></label>
+  <label style="margin-top:8px">العنوان<input name="pharmacy_address" value="<%= receipt.pharmacy_address %>"></label>
+  <label style="margin-top:8px">التليفون<input name="pharmacy_phone" value="<%= receipt.pharmacy_phone %>" inputmode="tel"></label>
+  <label style="margin-top:8px">رقم التسجيل الضريبي<input name="pharmacy_tax_no" value="<%= receipt.pharmacy_tax_no %>" inputmode="numeric"></label>
+  <label style="margin-top:8px">جملة آخر الإيصال<input name="receipt_footer" value="<%= receipt.receipt_footer %>"></label>
+
+  <label style="margin-top:8px">عرض ورق الطباعة</label>
+  <label style="display:block;font-weight:400"><input type="radio" name="receipt_paper_width" value="80" <%= receipt.receipt_paper_width === '80' ? 'checked' : '' %> style="width:auto"> ٨٠ مم · الأشهر</label>
+  <label style="display:block;font-weight:400"><input type="radio" name="receipt_paper_width" value="58" <%= receipt.receipt_paper_width === '58' ? 'checked' : '' %> style="width:auto"> ٥٨ مم · رول ضيق</label>
+
+  <label style="margin-top:8px">اللوجو (صورة، اختياري)</label>
+  <input type="file" accept="image/*" id="logoFile" style="padding:6px">
+  <input type="hidden" name="pharmacy_logo" id="logoData" value="<%= receipt.pharmacy_logo %>">
+  <div id="logoPreview" style="margin-top:6px"><% if (receipt.pharmacy_logo) { %><img src="<%= receipt.pharmacy_logo %>" alt="" style="max-height:60px"><% } %></div>
+  <label style="display:block;font-weight:400;margin-top:4px"><input type="checkbox" id="logoClear" style="width:auto"> امسح اللوجو</label>
+
+  <h2 style="margin-top:18px">الحجز</h2>
+  <label>مدة الحجز الافتراضية بالساعات<input name="hold_hours" inputmode="numeric" value="<%= holdHours %>" required></label>
+
+  <div class="row" style="margin-top:12px"><button>حفظ</button><a href="/sales" class="muted" style="align-self:center">الإيصالات تُطبع من شاشة البيع</a></div>
 </form>
+<script>
+  // The browser reads the file and posts it as a data URL, so the upload needs no
+  // multipart parser on the server and leaves no file behind on disk.
+  var fileEl = document.getElementById('logoFile');
+  var dataEl = document.getElementById('logoData');
+  var previewEl = document.getElementById('logoPreview');
+  var clearEl = document.getElementById('logoClear');
+  fileEl.addEventListener('change', function () {
+    var file = fileEl.files && fileEl.files[0];
+    if (!file) return;
+    if (file.size > 300000) { previewEl.textContent = 'الصورة كبيرة، خليها أصغر من ٣٠٠ كيلوبايت'; fileEl.value = ''; return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      dataEl.value = String(reader.result);
+      previewEl.innerHTML = '<img src="' + dataEl.value + '" alt="" style="max-height:60px">';
+      clearEl.checked = false;
+    };
+    reader.readAsDataURL(file);
+  });
+  clearEl.addEventListener('change', function () {
+    if (clearEl.checked) { dataEl.value = ''; previewEl.innerHTML = ''; fileEl.value = ''; }
+  });
+</script>
 <%- include('partials/foot') %>
