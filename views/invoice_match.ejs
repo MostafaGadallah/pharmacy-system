@@ -1,0 +1,76 @@
+<%- include('partials/head', { title: 'مراجعة السطور' }) %>
+<h1>مراجعة السطور — <%= supplier.name %></h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">سطور مقروءة</div><div class="n num"><%= lines.length %></div></div>
+  <div class="card"><div class="l">محتاجة بص</div><div class="n num"><%= result.needsReview %></div></div>
+  <div class="card"><div class="l">مطابقة تلقائيًا</div><div class="n num"><%= lines.filter(function(l){ return l.match.item; }).length %></div></div>
+</div>
+<% if (result.warnings.length) { %>
+  <div class="err" style="background:#fff8e6;border-color:#e6c96b;color:#6b5310">
+    <strong>القراءة قالت:</strong>
+    <ul style="margin:6px 0 0"><% result.warnings.forEach(function(w){ %><li><%= w %></li><% }) %></ul>
+  </div>
+<% } %>
+<p class="muted">
+  كل سطر لازم تعلّمه إنك بصيت عليه، وإلا مش هيتحول لفاتورة. المطابقة اقتراح مش قرار:
+  لو الصنف مش مطابق اختار بنفسك، و«صنف جديد» معناها إن الكود ده هيتفتح لصنف جديد من السطر ده.
+</p>
+<form method="post" action="/invoices/extract/commit">
+  <input type="hidden" name="supplier_id" value="<%= supplier.id %>">
+  <input type="hidden" name="provider" value="<%= result.provider %>">
+  <div class="grid" style="max-width:900px;margin-bottom:12px">
+    <label>رقم الفاتورة<input name="invoice_no" value="<%= form.invoice_no %>" required></label>
+    <label>التاريخ<input name="invoice_date" type="date" value="<%= form.invoice_date || new Date().toISOString().slice(0,10) %>" required></label>
+    <label>خصم على الفاتورة (ج.م)<input name="discount" inputmode="decimal" value="<%= form.discount || '0' %>"></label>
+  </div>
+  <style>
+  /* Twelve columns of editable fields will not fit a 1280 page at the default input padding:
+     the item choice, which is the point of the screen, would sit off the edge. */
+  #matchTable input, #matchTable select { padding: 3px 4px; font-size: 12px; }
+  #matchTable th, #matchTable td { padding: 4px 4px; }
+</style>
+<div class="scroll"><table id="matchTable">
+    <thead><tr><th>بصيت</th><th>#</th><th>الثقة</th><th>الصنف في النظام</th><th>الكود والاسم المقروء</th><th>الكمية</th><th>بونص</th><th>السعر</th><th>خصم السطر</th><th>التشغيلة</th><th>الصلاحية</th></tr></thead>
+    <tbody>
+    <% lines.forEach(function(l){ %>
+      <tr<%= l.needsReview ? ' style="background:#fffdf5"' : '' %>>
+        <td><input type="checkbox" name="reviewed" value="<%= l.no %>" style="width:auto"></td>
+        <td class="num"><%= l.no %><input type="hidden" name="line_no" value="<%= l.no %>"></td>
+        <td class="num">
+          <span class="badge <%= l.needsReview ? 'badge-late' : '' %>" style="<%= l.needsReview ? '' : 'background:#eef6ee;color:#1f4d2b' %>"><%= Math.round(l.confidence * 100) %>%</span>
+          <% if (l.missing.length) { %><div class="muted" style="font-size:12px">ناقص: <%= l.missing.join(' · ') %></div><% } %>
+        </td>
+        <td>
+          <select name="line_item" style="width:124px;font-size:12px">
+            <% var chosen = l.match.item ? l.match.item.id : 0; %>
+            <% if (l.match.item) { %>
+              <option value="<%= l.match.item.id %>" selected><%= l.match.item.name_ar || l.match.item.name_en %> (<%= {supplier_code:'كود المورد', barcode:'باركود', name:'الاسم'}[l.match.by] %>)</option>
+            <% } %>
+            <% l.match.candidates.forEach(function(c){ if (l.match.item && c.id === l.match.item.id) return; %>
+              <option value="<%= c.id %>"><%= c.name_ar || c.name_en %><%= c.barcode ? ' — ' + c.barcode : '' %></option>
+            <% }) %>
+            <% items.forEach(function(i){ if (l.match.item && i.id === l.match.item.id) return; if (l.match.candidates.some(function(c){ return c.id === i.id; })) return; %>
+              <option value="<%= i.id %>"><%= i.name_ar || i.name_en %><%= i.barcode ? ' — ' + i.barcode : '' %></option>
+            <% }) %>
+            <option value="0" <%= chosen ? '' : 'selected' %>>صنف جديد من السطر ده</option>
+          </select>
+        </td>
+        <td>
+          <input name="line_code" value="<%= l.code || '' %>" style="width:70px" dir="ltr">
+          <input name="line_name" value="<%= l.name || '' %>" style="width:134px" dir="ltr">
+        </td>
+        <td><input name="line_qty" value="<%= l.qty === null ? '' : l.qty %>" inputmode="numeric" style="width:46px"></td>
+        <td><input name="line_bonus" value="<%= l.bonus %>" inputmode="numeric" style="width:42px"></td>
+        <td><input name="line_price" value="<%= l.pricePiasters === null ? '' : money(l.pricePiasters) %>" inputmode="decimal" style="width:64px"></td>
+        <td><input name="line_disc" value="<%= money(l.discountPiasters || 0) %>" inputmode="decimal" style="width:60px"></td>
+        <td><input name="line_batch" value="<%= l.batch || '' %>" style="width:74px" dir="ltr"></td>
+        <td><input name="line_expiry" value="<%= l.expiry || '' %>" placeholder="2027-05" style="width:70px" dir="ltr"></td>
+
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <div class="row" style="margin-top:12px"><button>سجّل الفاتورة بالسطور المعلّمة</button><a href="/invoices/extract" class="muted">رجوع للنص</a></div>
+</form>
+<%- include('partials/foot') %>

@@ -1,0 +1,32 @@
+<%- include('partials/head', { title: 'قراءة فاتورة' }) %>
+<h1>قراءة فاتورة</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<p class="muted">
+  الصق نص الفاتورة زي ما الموزع بعتها، سطر لكل صنف، والأعمدة بينها تاب أو مسافتين:
+  كود المورد · الاسم · الكمية · البونص · السعر · خصم السطر · التشغيلة · الصلاحية (سنة-شهر).
+  النظام بيقرأ السطور وبيقول ثقته في كل سطر، ومفيش سطر بيتحول لفاتورة إلا لما حد يبص عليه ويعلّمه.
+</p>
+<form method="post" action="/invoices/extract" class="invoice" style="max-width:760px">
+  <div class="grid">
+    <label>المورد
+      <select name="supplier_id" required>
+        <% suppliers.forEach(function(s){ %><option value="<%= s.id %>"><%= s.name %></option><% }) %>
+      </select>
+    </label>
+    <label>رقم الفاتورة<input name="invoice_no" required></label>
+    <label>التاريخ<input name="invoice_date" type="date" value="<%= new Date().toISOString().slice(0,10) %>" required></label>
+    <label>خصم على الفاتورة (ج.م)<input name="discount" inputmode="decimal" value="0"></label>
+    <label>طريقة القراءة
+      <select name="provider"><% providers.forEach(function(p){ %><option value="<%= p %>"><%= p === 'paste' ? 'نص ملصوق (بدون أي موديل)' : p %></option><% }) %></select>
+    </label>
+  </div>
+  <label style="margin-top:8px">نص الفاتورة
+    <textarea name="text" rows="10" dir="ltr" style="width:100%;font-family:ui-monospace,monospace;padding:8px;border:1px solid var(--line);border-radius:8px" placeholder="A-101	AUGMENTIN 1G 14 TAB	10	0	133.20	0	LOT-0919	2026-09"></textarea>
+  </label>
+  <div class="row" style="margin-top:10px"><button>اقرأ السطور</button><a href="/invoices/new" class="muted">أو سجّل الفاتورة بإيدك</a></div>
+</form>
+<p class="muted">
+  قراءة صورة فاتورة محتاجة مزوّد قراءة تختاره أنت وتدفع اشتراكه؛ مفيش أي مزوّد متوصل دلوقتي،
+  ومفيش حاجة في النظام بتدّعي إنها بتقرا صورة.
+</p>
+<%- include('partials/foot') %>

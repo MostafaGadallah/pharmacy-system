@@ -15,6 +15,8 @@ const receipt = require('./services/receipt');
 const credit = require('./services/credit');
 const reorder = require('./services/reorder');
 const claims = require('./services/claims');
+const extraction = require('./services/extraction');
+const matching = require('./services/matching');
 const dues = require('./services/dues');
 const margin = require('./services/margin');
 const holds = require('./services/holds');
@@ -460,6 +462,151 @@ app.post('/invoices', requireUser, (req, res) => {
     res.redirect(`/invoices/${result.invoiceId}`);
   } catch (error) {
     res.status(400).render('invoice_new', { suppliers, error: error.message, form: body });
+  }
+});
+
+// The extraction seam, from the screen's side: paste what the distributor sent, read it into
+// lines with a confidence each, then look at every line before any of it becomes an invoice.
+// Nothing is written to the ledger until the commit, and the commit refuses a line a person did
+// not tick.
+app.get('/invoices/extract', requireUser, (req, res) => {
+  const suppliers = db.prepare('SELECT id, name, code FROM suppliers ORDER BY name').all();
+  res.render('invoice_extract', { suppliers, providers: extraction.providers(), error: req.query.error ?? null });
+});
+
+app.post('/invoices/extract', requireUser, (req, res) => {
+  const suppliers = db.prepare('SELECT id, name, code FROM suppliers ORDER BY name').all();
+  const supplierId = Number(req.body.supplier_id);
+  try {
+    if (!suppliers.some((s) => s.id === supplierId)) throw new Error('supplier_not_found');
+    const result = extraction.extract({
+      provider: String(req.body.provider ?? 'paste'),
+      text: String(req.body.text ?? ''),
+      supplierId,
+    });
+    if (result.lines.length === 0) throw new Error('extraction_empty');
+    const supplier = suppliers.find((s) => s.id === supplierId);
+    res.render('invoice_match', {
+      supplier,
+      suppliers,
+      result,
+      lines: matching.matchLines(db, supplierId, result.lines),
+      items: db.prepare('SELECT id, name_en, name_ar, barcode FROM items ORDER BY name_en').all(),
+      form: { invoice_no: String(req.body.invoice_no ?? '').trim(), invoice_date: String(req.body.invoice_date ?? '').trim(), discount: String(req.body.discount ?? '0').trim() },
+      error: null,
+    });
+  } catch (error) {
+    res.status(400).render('invoice_extract', {
+      suppliers,
+      providers: extraction.providers(),
+      error: error.message === 'extraction_empty' ? 'مفيش سطور اتقرأت من النص ده' : error.message,
+    });
+  }
+});
+
+app.post('/invoices/extract/commit', requireUser, (req, res) => {
+  const body = req.body;
+  const supplierId = Number(body.supplier_id);
+  const suppliers = db.prepare('SELECT id, name, code FROM suppliers ORDER BY name').all();
+  const supplier = suppliers.find((s) => s.id === supplierId);
+  try {
+    if (!supplier) throw new Error('supplier_not_found');
+    const pick = (name) => [].concat(body[name] ?? []);
+    const nos = pick('line_no');
+    const codes = pick('line_code');
+    const names = pick('line_name');
+    const qtys = pick('line_qty');
+    const bonuses = pick('line_bonus');
+    const prices = pick('line_price');
+    const discounts = pick('line_disc');
+    const batches = pick('line_batch');
+    const expiries = pick('line_expiry');
+    const itemIds = pick('line_item');
+    const reviewed = new Set(pick('reviewed').map(String));
+
+    const rows = nos.map((no, i) => ({
+      no: String(no),
+      code: String(codes[i] ?? '').trim(),
+      name: String(names[i] ?? '').trim(),
+      qty: String(qtys[i] ?? '').trim(),
+      bonus: String(bonuses[i] ?? '').trim(),
+      price: String(prices[i] ?? '').trim(),
+      discount: String(discounts[i] ?? '').trim(),
+      batch: String(batches[i] ?? '').trim(),
+      expiry: String(expiries[i] ?? '').trim(),
+      itemId: Number(itemIds[i] ?? 0),
+    }));
+    const included = rows.filter((row) => reviewed.has(row.no));
+    if (included.length === 0) throw new Error('no_lines_reviewed');
+
+    for (const row of included) {
+      if (!(Number(row.qty) > 0)) throw new Error(`السطر ${row.no}: الكمية مطلوبة`);
+      if (!row.code && !row.name) throw new Error(`السطر ${row.no}: كود المورد أو الاسم مطلوب`);
+      if (!row.batch) throw new Error(`السطر ${row.no}: رقم التشغيلة مطلوب`);
+      if (!/^\d{4}-\d{2}$/.test(row.expiry)) throw new Error(`السطر ${row.no}: الصلاحية سنة-شهر`);
+      if (!(Number(row.price) >= 0)) throw new Error(`السطر ${row.no}: السعر مطلوب`);
+      // Choosing an item is an explicit act. 0 means "create a new item from this line", and it
+      // is only allowed when the supplier code is not already spoken for: re-pointing a code at
+      // a new item would silently move every future invoice of that code with it.
+      if (row.itemId === 0 && row.code) {
+        const mapped = db.prepare('SELECT item_id FROM supplier_item_codes WHERE supplier_id = ? AND supplier_code = ?').get(supplierId, row.code);
+        if (mapped) throw new Error(`السطر ${row.no}: الكود ${row.code} مربوط بصنف بالفعل — اختار الصنف`);
+      }
+    }
+
+    const result = ingestInvoice(db, {
+      supplierId,
+      invoiceNo: String(body.invoice_no ?? '').trim(),
+      invoiceDate: String(body.invoice_date ?? '').trim(),
+      headerDiscountPiasters: parseMoneyToPiasters(body.discount || '0'),
+      lines: included.map((row) => ({
+        supplierCode: row.code || null,
+        nameEn: row.name || null,
+        itemId: row.itemId > 0 ? row.itemId : undefined,
+        qty: Number(row.qty),
+        bonusQty: Number(row.bonus || 0),
+        unitPricePiasters: parseMoneyToPiasters(row.price || '0'),
+        lineDiscountPiasters: parseMoneyToPiasters(row.discount || '0'),
+        batchNo: row.batch,
+        expiryMonth: row.expiry,
+      })),
+      // The invoice is a manual entry by the time it lands: a person read every line. What the
+      // extraction did is recorded in the audit trail below, where it belongs, rather than
+      // claiming the books were written by a machine that only proposed the lines.
+      source: 'manual',
+      userId: req.user.id,
+    });
+    audit(db, {
+      userId: req.user.id,
+      action: 'invoice.extracted',
+      entity: 'purchase_invoice',
+      entityId: result.invoiceId,
+      after: {
+        provider: String(body.provider ?? 'paste'),
+        lines_parsed: rows.length,
+        lines_committed: included.length,
+        lines_dropped: rows.length - included.length,
+      },
+    });
+    // A person's choice of item for a supplier code is a mapping decision, recorded as one.
+    for (const row of included) {
+      if (row.itemId > 0 && row.code) {
+        db.prepare('INSERT OR REPLACE INTO supplier_item_codes (supplier_id, supplier_code, item_id) VALUES (?, ?, ?)')
+          .run(supplierId, row.code, row.itemId);
+        audit(db, { userId: req.user.id, action: 'supplier_code.mapped', entity: 'supplier_item_codes', entityId: null, after: { supplier: supplierId, code: row.code, item: row.itemId } });
+      }
+    }
+    res.redirect(`/invoices/${result.invoiceId}`);
+  } catch (error) {
+    const messages = {
+      no_lines_reviewed: 'مفيش سطر معلّم — علّم السطور اللي بصيت عليها الأول',
+      supplier_not_found: 'المورد مش موجود',
+    };
+    res.status(400).render('invoice_extract', {
+      suppliers,
+      providers: extraction.providers(),
+      error: messages[error.message] ?? error.message,
+    });
   }
 });
 
