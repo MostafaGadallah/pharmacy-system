@@ -81,6 +81,28 @@ test('credit check: a return on an unpaid sale reduces the debt before any cash 
   assert.equal(credit.balance(db, customerId), 1000, 'the returned unit comes off what is owed, not out of the drawer');
 });
 
+test('credit check: a credit sale bills the net after the discount, and the statement shows the discount as its own line', () => {
+  const db = makeDb();
+  const { item } = stocked(db, 20, 1000);
+  const customerId = addCustomer(db, { name: 'منى', discountBp: 500 }); // 5% on the customer
+  const sale = recordSale(db, { lines: [{ itemId: item.id, qty: 1 }], source: 'walk_in', customerId, paymentMethod: 'credit', role: 'owner' });
+  assert.equal(sale.totals.subtotalPiasters, 1000);
+  assert.equal(sale.totals.discountPiasters, 50);
+  assert.equal(sale.totals.totalPiasters, 950);
+  assert.equal(sale.duePiasters, 950, 'the customer owes the net, not the gross');
+
+  const saleRow = db.prepare('SELECT * FROM sales WHERE id = ?').get(sale.saleId);
+  assert.equal(saleRow.total_piasters, 950);
+  assert.equal(saleRow.due_piasters, 950);
+  assert.equal(credit.balance(db, customerId), 950);
+
+  const rows = credit.statement(db, customerId);
+  const charge = rows.find((r) => r.kind === 'sale');
+  assert.equal(charge.charge, 1000, 'the statement charges the gross on its own line');
+  assert.equal(charge.discount, 50, 'and shows the discount as its own line');
+  assert.equal(rows[rows.length - 1].balance, 950, 'the balance is the net, the same number the ledger shows');
+});
+
 test('credit check: a cash sale is paid in full and owes nothing, and the statement runs a balance', () => {
   const db = makeDb();
   const { item } = stocked(db, 20, 1000);

@@ -44,13 +44,17 @@ function payments(db, customerId) {
 // The statement reads like a bank statement: every sale is a charge, every payment a credit,
 // and the running balance is what the customer owes after each row.
 function statement(db, customerId) {
+  // A sale is charged at its gross, and any discount is its own line, so the customer can see
+  // why they are asked for less than the invoice says. The running balance uses the net, which
+  // is the same number the sale's due was computed from.
   const rows = db
     .prepare(
-      `SELECT 'sale' AS kind, s.id AS ref, s.occurred_at AS at, s.total_piasters AS charge, 0 AS credit FROM sales s
+      `SELECT 'sale' AS kind, s.id AS ref, s.occurred_at AS at, s.subtotal_piasters AS charge,
+              s.discount_piasters AS discount, 0 AS credit FROM sales s
         WHERE s.customer_id = ? AND s.status <> 'cancelled'
        UNION ALL
-       SELECT 'payment' AS kind, p.sale_id AS ref, p.occurred_at AS at, 0 AS charge, p.amount_piasters AS credit FROM customer_payments p
-        WHERE p.customer_id = ?`
+       SELECT 'payment' AS kind, p.sale_id AS ref, p.occurred_at AS at, 0 AS charge, 0 AS discount, p.amount_piasters AS credit
+         FROM customer_payments p WHERE p.customer_id = ?`
     )
     .all(Number(customerId), Number(customerId))
     // Order is fixed and total: by time, then a sale before the payment that settles it when
@@ -63,7 +67,7 @@ function statement(db, customerId) {
     });
   let running = 0;
   return rows.map((row) => {
-    running += row.charge - row.credit;
+    running += row.charge - row.discount - row.credit;
     return { ...row, balance: running };
   });
 }

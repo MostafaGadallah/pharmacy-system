@@ -38,13 +38,14 @@
     </div>
   </div>
   <table>
-    <thead><tr><th>التاريخ</th><th>البيان</th><th class="num">عليه</th><th class="num">دفع</th><th class="num">الرصيد</th></tr></thead>
+    <thead><tr><th>التاريخ</th><th>البيان</th><th class="num">عليه</th><th class="num">خصم</th><th class="num">دفع</th><th class="num">الرصيد</th></tr></thead>
     <tbody>
     <% rows.forEach(function(r){ %>
       <tr>
         <td><%= dt(r.at) %></td>
         <td><%= r.kind === 'sale' ? 'فاتورة رقم ' + r.ref : 'دفعة على فاتورة ' + r.ref %></td>
         <td class="num"><%= r.charge ? money(r.charge) : '' %></td>
+        <td class="num"><%= r.discount ? '-' + money(r.discount) : '' %></td>
         <td class="num"><%= r.credit ? money(r.credit) : '' %></td>
         <td class="num"><%= money(r.balance) %></td>
       </tr>
