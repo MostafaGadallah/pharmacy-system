@@ -234,4 +234,29 @@ function listClaims(db) {
     .all();
 }
 
-module.exports = { CLOCK_DAYS, BUDGET_BP, STATUSES, requestDueAt, purchasesInMonth, budget, createClaim, getClaim, sendClaim, rejectLine, addCreditNote, listClaims, nextClaimNo };
+// Everything a claim is made of, for the inspection pack: the lines with their batches, the
+// credit notes that settled them, and the dates the decree cares about. Read-only and whole,
+// because an inspector asks for the claim and the paper behind it, not for a summary.
+function claimsForExport(db) {
+  const claims = db
+    .prepare(
+      `SELECT c.*, s.name AS supplier_name FROM supplier_claims c JOIN suppliers s ON s.id = c.supplier_id
+        ORDER BY c.id`
+    )
+    .all();
+  return claims.map((claim) => ({
+    ...claim,
+    lines: db
+      .prepare(
+        `SELECT l.*, i.name_ar, i.name_en, b.batch_no, b.expiry_month
+           FROM supplier_claim_lines l JOIN items i ON i.id = l.item_id JOIN batches b ON b.id = l.batch_id
+          WHERE l.claim_id = ? ORDER BY l.id`
+      )
+      .all(claim.id),
+    creditNotes: db
+      .prepare('SELECT * FROM supplier_credit_notes WHERE claim_id = ? ORDER BY id')
+      .all(claim.id),
+  }));
+}
+
+module.exports = { claimsForExport, CLOCK_DAYS, BUDGET_BP, STATUSES, requestDueAt, purchasesInMonth, budget, createClaim, getClaim, sendClaim, rejectLine, addCreditNote, listClaims, nextClaimNo };

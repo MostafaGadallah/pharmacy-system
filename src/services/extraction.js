@@ -72,6 +72,9 @@ function normaliseLine(line, no) {
   const confidence = Math.max(0, Math.min(1, Number(line.confidence ?? 0)));
   return {
     no,
+    // The line exactly as the distributor sent it, so a reviewer compares against the paper
+    // rather than trusting a percentage that only says the columns were read.
+    raw: line.raw ?? null,
     code: line.code ?? null,
     name: line.name ?? null,
     qty,
@@ -101,7 +104,7 @@ function pasteProvider({ text }) {
       warnings.push(`header row skipped: ${trimmed.slice(0, 40)}`);
       continue;
     }
-    lines.push(readRow(trimmed));
+    lines.push({ ...readRow(trimmed), raw: trimmed });
   }
   if (lines.length === 0) warnings.push('no lines found in the pasted text');
   return { lines, warnings };

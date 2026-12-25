@@ -46,7 +46,18 @@ function candidates(db, supplierId, line, limit = 5) {
       .all(Number(supplierId), limit);
     for (const row of rows) found.set(row.id, row);
   }
-  return [...found.values()].slice(0, limit);
+  // Closest first: more shared words beats fewer, and a name that starts with the same word
+  // beats one that merely contains it somewhere.
+  const words = new Set(tokens.map((t) => t.toLowerCase()));
+  const scored = [...found.values()].map((item) => {
+    const name = String(item.name_en ?? '').toLowerCase();
+    let score = 0;
+    for (const word of words) if (name.includes(word)) score += 2;
+    if (tokens.length && name.startsWith(tokens[0].toLowerCase())) score += 1;
+    return { item, score };
+  });
+  scored.sort((a, b) => b.score - a.score || String(a.item.name_en).localeCompare(String(b.item.name_en)));
+  return scored.slice(0, limit).map((row) => row.item);
 }
 
 function matchLine(db, supplierId, line) {

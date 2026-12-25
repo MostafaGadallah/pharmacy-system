@@ -522,6 +522,7 @@ app.post('/invoices/extract/commit', requireUser, (req, res) => {
     const batches = pick('line_batch');
     const expiries = pick('line_expiry');
     const itemIds = pick('line_item');
+    const newNames = pick('line_new_name');
     const reviewed = new Set(pick('reviewed').map(String));
 
     const rows = nos.map((no, i) => ({
@@ -534,7 +535,8 @@ app.post('/invoices/extract/commit', requireUser, (req, res) => {
       discount: String(discounts[i] ?? '').trim(),
       batch: String(batches[i] ?? '').trim(),
       expiry: String(expiries[i] ?? '').trim(),
-      itemId: Number(itemIds[i] ?? 0),
+      itemChoice: String(itemIds[i] ?? '').trim(),
+      newName: String(newNames[i] ?? '').trim(),
     }));
     const included = rows.filter((row) => reviewed.has(row.no));
     if (included.length === 0) throw new Error('no_lines_reviewed');
@@ -548,9 +550,23 @@ app.post('/invoices/extract/commit', requireUser, (req, res) => {
       // Choosing an item is an explicit act. 0 means "create a new item from this line", and it
       // is only allowed when the supplier code is not already spoken for: re-pointing a code at
       // a new item would silently move every future invoice of that code with it.
-      if (row.itemId === 0 && row.code) {
-        const mapped = db.prepare('SELECT item_id FROM supplier_item_codes WHERE supplier_id = ? AND supplier_code = ?').get(supplierId, row.code);
-        if (mapped) throw new Error(`السطر ${row.no}: الكود ${row.code} مربوط بصنف بالفعل — اختار الصنف`);
+      // The reviewer's choice is explicit: an empty box is not "new item", it is "not chosen yet".
+      if (row.itemChoice === '') throw new Error(`السطر ${row.no}: اختار الصنف أو قول إنه جديد`);
+      const chosenId = Number(row.itemChoice);
+      if (!Number.isInteger(chosenId) || chosenId < 0) throw new Error(`السطر ${row.no}: اختيار الصنف غلط`);
+      row.itemId = chosenId;
+      if (chosenId === 0) {
+        // A new item takes the reviewer's own name, not the distributor's abbreviation: the name
+        // he reads on the paper is how this supplier writes it, and a catalogue full of those
+        // abbreviations never matches the next supplier's paper.
+        if (!row.newName) throw new Error(`السطر ${row.no}: اكتب اسم الصنف الجديد`);
+        if (row.newName.toLowerCase() === row.name.toLowerCase()) {
+          throw new Error(`السطر ${row.no}: عدّل اسم الصنف الجديد — الاسم المقروء هو اسم المورد مش اسم الصنف`);
+        }
+        if (row.code) {
+          const mapped = db.prepare('SELECT item_id FROM supplier_item_codes WHERE supplier_id = ? AND supplier_code = ?').get(supplierId, row.code);
+          if (mapped) throw new Error(`السطر ${row.no}: الكود ${row.code} مربوط بصنف بالفعل — اختار الصنف`);
+        }
       }
     }
 
@@ -561,7 +577,7 @@ app.post('/invoices/extract/commit', requireUser, (req, res) => {
       headerDiscountPiasters: parseMoneyToPiasters(body.discount || '0'),
       lines: included.map((row) => ({
         supplierCode: row.code || null,
-        nameEn: row.name || null,
+        nameEn: row.itemId === 0 ? row.newName : (row.name || null),
         itemId: row.itemId > 0 ? row.itemId : undefined,
         qty: Number(row.qty),
         bonusQty: Number(row.bonus || 0),
@@ -887,9 +903,18 @@ app.post('/register/:id', requireUser, (req, res) => {
 });
 
 app.get('/register/export', requireUser, (req, res) => {
+  const entries = register.listRegister(db);
+  const claimList = claims.claimsForExport(db);
+  // Which claim took each register entry's batch. An inspector holding the register asks what
+  // happened to these units, and the answer is the claim number, not a note in a drawer.
+  const claimByBatch = new Map();
+  for (const claim of claimList) {
+    for (const line of claim.lines) claimByBatch.set(line.batch_id, claim);
+  }
   res.render('register_export', {
     pharmacy: getSetting('pharmacy_name', 'صيدلية'),
-    entries: register.listRegister(db),
+    entries: entries.map((entry) => ({ ...entry, claim: claimByBatch.get(entry.batch_id) ?? null })),
+    claims: claimList,
     summary: register.registerSummary(db),
     printedAt: new Date().toISOString(),
   });

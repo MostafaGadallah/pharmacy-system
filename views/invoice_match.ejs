@@ -31,14 +31,15 @@
   #matchTable th, #matchTable td { padding: 4px 4px; }
 </style>
 <div class="scroll"><table id="matchTable">
-    <thead><tr><th>بصيت</th><th>#</th><th>الثقة</th><th>الصنف في النظام</th><th>الكود والاسم المقروء</th><th>الكمية</th><th>بونص</th><th>السعر</th><th>خصم السطر</th><th>التشغيلة</th><th>الصلاحية</th></tr></thead>
+    <thead><tr><th>بصيت</th><th>#</th><th>الثقة</th><th>الصنف في النظام</th><th>الكود والاسم المقروء</th><th>اسم الصنف الجديد لو هتفتحه</th><th>الكمية</th><th>بونص</th><th>السعر</th><th>خصم السطر</th><th>التشغيلة</th><th>الصلاحية</th></tr></thead>
     <tbody>
     <% lines.forEach(function(l){ %>
       <tr<%= l.needsReview ? ' style="background:#fffdf5"' : '' %>>
         <td><input type="checkbox" name="reviewed" value="<%= l.no %>" style="width:auto"></td>
         <td class="num"><%= l.no %><input type="hidden" name="line_no" value="<%= l.no %>"></td>
         <td class="num">
-          <span class="badge <%= l.needsReview ? 'badge-late' : '' %>" style="<%= l.needsReview ? '' : 'background:#eef6ee;color:#1f4d2b' %>"><%= Math.round(l.confidence * 100) %>%</span>
+          <span class="badge <%= l.needsReview ? 'badge-late' : '' %>" style="<%= l.needsReview ? '' : 'background:#eef6ee;color:#1f4d2b' %>">قراءة السطر <%= Math.round(l.confidence * 100) %>%</span>
+          <div class="muted" style="font-size:11px">مش دقة اسم الصنف</div>
           <% if (l.missing.length) { %><div class="muted" style="font-size:12px">ناقص: <%= l.missing.join(' · ') %></div><% } %>
         </td>
         <td>
@@ -53,13 +54,17 @@
             <% items.forEach(function(i){ if (l.match.item && i.id === l.match.item.id) return; if (l.match.candidates.some(function(c){ return c.id === i.id; })) return; %>
               <option value="<%= i.id %>"><%= i.name_ar || i.name_en %><%= i.barcode ? ' — ' + i.barcode : '' %></option>
             <% }) %>
-            <option value="0" <%= chosen ? '' : 'selected' %>>صنف جديد من السطر ده</option>
+            <option value="" <%= chosen ? '' : 'selected' %>>اختار الصنف…</option>
+            <option value="0">مفيش ولا واحد من دول — افتح صنف جديد</option>
           </select>
+          <% if (!l.match.item) { %><div class="muted" style="font-size:11px">أقرب الأصناف: <%= l.match.candidates.length ? l.match.candidates.length + ' اقتراح' : 'مفيش اقتراح' %></div><% } %>
         </td>
         <td>
           <input name="line_code" value="<%= l.code || '' %>" style="width:70px" dir="ltr">
           <input name="line_name" value="<%= l.name || '' %>" style="width:134px" dir="ltr">
+          <% if (l.raw) { %><div class="muted" dir="ltr" style="font-family:ui-monospace,monospace;font-size:10.5px;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="<%= l.raw %>">من الفاتورة: <%= l.raw %></div><% } %>
         </td>
+        <td><input name="line_new_name" value="<%= l.name || '' %>" style="width:130px" dir="ltr" placeholder="اسم الصنف الجديد"></td>
         <td><input name="line_qty" value="<%= l.qty === null ? '' : l.qty %>" inputmode="numeric" style="width:46px"></td>
         <td><input name="line_bonus" value="<%= l.bonus %>" inputmode="numeric" style="width:42px"></td>
         <td><input name="line_price" value="<%= l.pricePiasters === null ? '' : money(l.pricePiasters) %>" inputmode="decimal" style="width:64px"></td>

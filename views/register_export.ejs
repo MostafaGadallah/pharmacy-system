@@ -26,7 +26,7 @@
 <table>
   <thead><tr>
     <th>رقم القيد</th><th>اسم المستحضر</th><th>الشركة المنتجة</th><th>رقم التشغيلة</th>
-    <th>تاريخ انتهاء الصلاحية</th><th>الكمية</th><th>مصدر التوريد</th><th>تاريخ العزل</th><th>مكان العزل</th><th>ختم العبوة</th><th>سجّله</th>
+    <th>تاريخ انتهاء الصلاحية</th><th>الكمية</th><th>مصدر التوريد</th><th>تاريخ العزل</th><th>مكان العزل</th><th>ختم العبوة</th><th>المطالبة</th><th>سجّله</th>
   </tr></thead>
   <tbody>
   <% entries.forEach(function(e){ %>
@@ -41,12 +41,51 @@
       <td><%= e.expired_on %></td>
       <td><%= e.location || '—' %></td>
       <td><%= e.stamped ? 'نعم' : 'لا' %></td>
+      <td><%= e.claim ? e.claim.claim_no : '—' %></td>
       <td><%= e.recorded_by || '—' %></td>
     </tr>
   <% }) %>
   </tbody>
 </table>
 
+
+<% if (locals.claims && locals.claims.length) { %>
+<h2>المطالبات وإشعارات الخصم</h2>
+<p class="meta">كل مطالبة ببنودها وإشعارات الخصم اللي قفلتها، لأن اللي بيفتش بيسأل عن الورق اللي ورا الوحدات دي.</p>
+<% var STATUS = { draft:'مسودة', sent:'اتبعتت', accepted:'اتقبلت', partly_accepted:'مقبولة جزئيًا', rejected:'مرفوضة', credited:'اتخصمت', closed:'مقفولة' }; %>
+<% locals.claims.forEach(function(c){ %>
+  <table style="margin-top:10px">
+    <thead><tr>
+      <th colspan="2"><%= c.claim_no %> · <%= c.supplier_name %></th>
+      <th>الحالة</th><th><%= STATUS[c.status] || c.status %></th>
+      <th>قيمة المطالبة</th><th dir="ltr"><%= money(c.total_piasters) %></th>
+      <th>آخر ميعاد طلب</th><th><%= typeof dt === "function" ? dt(c.request_due_at) : c.request_due_at %></th>
+      <th>آخر ميعاد استلام</th><th><%= c.collection_due_at ? (typeof dt === "function" ? dt(c.collection_due_at) : c.collection_due_at) : '—' %></th>
+    </tr></thead>
+    <tbody>
+      <tr><th>التشغيلة</th><th>الصنف</th><th>انتهاء</th><th>الكمية</th><th>تكلفة الوحدة</th><th>القيمة</th><th>المرفوض</th><th>السبب</th><th colspan="2">إشعارات الخصم</th></tr>
+      <% c.lines.forEach(function(l, i){ %>
+        <tr>
+          <td><%= l.batch_no %></td>
+          <td><%= l.name_ar || l.name_en %></td>
+          <td><%= l.expiry_month %></td>
+          <td><%= l.qty %></td>
+          <td dir="ltr"><%= money(l.unit_cost_piasters) %></td>
+          <td dir="ltr"><%= money(l.amount_piasters) %></td>
+          <td><%= l.rejected_qty || 0 %></td>
+          <td><%= l.reject_reason || '—' %></td>
+          <td colspan="2">
+            <% if (i === 0) { %>
+              <% if (c.creditNotes.length === 0) { %>—<% } %>
+              <% c.creditNotes.forEach(function(n){ %><div><%= n.note_no || 'بدون رقم' %> · <span dir="ltr"><%= money(n.amount_piasters) %></span> · <%= typeof dt === "function" ? dt(n.occurred_at) : n.occurred_at %></div><% }) %>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% }) %>
+<% } %>
 <div class="sum">
   <span>إجمالي الوحدات: <%= summary.units %></span>
   <span>قيمة الوحدات: <span dir="ltr"><%= money(summary.valuePiasters) %></span> ج.م</span>
