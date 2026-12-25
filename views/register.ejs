@@ -1,0 +1,49 @@
+<%- include('partials/head', { title: 'سجل منتهي الصلاحية' }) %>
+<h1>سجل منتهي الصلاحية</h1>
+<div class="cards" style="margin-bottom:12px">
+  <div class="card"><div class="l">قيود في السجل</div><div class="n num"><%= summary.entries %></div></div>
+  <div class="card"><div class="l">وحدات معزولة</div><div class="n num"><%= summary.units %></div></div>
+  <div class="card"><div class="l">قيمة الوحدات</div><div class="n num"><%= money(summary.valuePiasters) %></div></div>
+  <div class="card"><div class="l">من غير ختم</div><div class="n num"><%= summary.unstamped %></div></div>
+  <div class="card"><div class="l">من غير شركة منتجة</div><div class="n num"><%= summary.missingManufacturer %></div></div>
+</div>
+
+<div class="row">
+  <form method="post" action="/register/scan"><button>افحص المنتهي وسجّله (شهر <%= month %>)</button></form>
+  <a href="/register/export"><button class="ghost">نسخة للطباعة والتفتيش</button></a>
+  <% if (typeof registered !== 'undefined' && registered !== null) { %><span class="ok">اتسجل <%= registered %> قيد جديد.</span><% } %>
+</div>
+
+<% if (unregistered.length) { %>
+<h2>معزول ومش مسجل (<%= unregistered.length %>)</h2>
+<div class="scroll"><table>
+<tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>رصيد</th><th>المورد</th></tr>
+<% unregistered.forEach(function(u){ %><tr><td><%= u.name_ar || u.name_en %></td><td><%= u.batch_no %></td><td class="num"><%= u.expiry_month %></td><td class="num"><%= u.qty_on_hand %></td><td><%= u.supplier_name %></td></tr><% }) %>
+</table></div>
+<% } %>
+
+<h2>السجل</h2>
+<% if (entries.length === 0) { %>
+  <p class="muted">مفيش قيود لسه. اضغط "افحص المنتهي" بعد ما يكون فيه دفعة انتهت صلاحيتها.</p>
+<% } %>
+<% entries.forEach(function(e){ %>
+<form method="post" action="/register/<%= e.id %>" class="invoice" style="margin-bottom:10px">
+  <div class="grid">
+    <label>رقم القيد<input value="<%= e.register_no %>" readonly></label>
+    <label>الصنف<input value="<%= e.product_name_snapshot || e.name_ar || e.name_en %>" readonly></label>
+    <label>التشغيلة<input value="<%= e.batch_no_snapshot || e.live_batch_no %>" readonly></label>
+    <label>انتهاء الصلاحية<input value="<%= e.expiry_month %>" readonly></label>
+    <label>الكمية<input value="<%= e.qty %>" readonly></label>
+    <label>مصدر التوريد<input value="<%= e.supplier_name_snapshot || e.supplier_name %>" readonly></label>
+    <label>تاريخ الانتهاء المسجل<input value="<%= e.expired_on %>" readonly></label>
+  </div>
+  <div class="grid" style="margin-top:8px">
+    <label>الشركة المنتجة<input name="manufacturer" value="<%= e.manufacturer_snapshot || e.live_manufacturer || '' %>" placeholder="اسم الشركة"></label>
+    <label>العزل في<input name="location" value="<%= e.location || '' %>" placeholder="مكان العزل"></label>
+    <label style="display:flex;gap:6px;align-items:center;align-self:end"><input type="checkbox" name="stamped" <%= e.stamped ? 'checked' : '' %> style="width:auto"> اتختمت العبوة</label>
+    <label style="align-self:end"><button style="width:100%">حفظ</button></label>
+  </div>
+  <p class="muted" style="margin:6px 0 0">اتسجل في <%= dt(e.segregated_at) %></p>
+</form>
+<% }) %>
+<%- include('partials/foot') %>

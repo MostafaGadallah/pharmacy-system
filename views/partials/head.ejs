@@ -66,6 +66,8 @@
     <a href="/sales" data-key="5">المبيعات</a>
     <a href="/customers" data-key="6">العملاء</a>
     <a href="/items" data-key="7">الأصناف</a>
+    <a href="/counts" data-key="8">الجرد</a>
+    <a href="/register" data-key="9">السجل</a>
   </nav>
   <form method="post" action="/logout" style="margin:0"><button class="ghost" style="color:#fff;border-color:#ffffff55">خروج (<%= user.name %>)</button></form>
   <% } %>
@@ -73,8 +75,8 @@
 <% if (user) { %>
 <div class="hints"><div class="bar">
   <span><kbd>F1</kbd> الاختصارات</span>
-  <span><kbd>Alt</kbd>+<kbd>1..7</kbd> تنقّل بين الشاشات</span>
-  <span><kbd>F2</kbd> الباركود · <kbd>F3</kbd> الكمية · <kbd>F7</kbd> كاميرا · <kbd>F9</kbd> الدفع · <kbd>Esc</kbd> تفريغ</span>
+  <span><kbd>Alt</kbd>+<kbd>1..9</kbd> تنقّل بين الشاشات</span>
+  <span><kbd>F2</kbd> الباركود · <kbd>F3</kbd> الكمية · <kbd>F6</kbd> حجز · <kbd>F7</kbd> كاميرا · <kbd>F9</kbd> الدفع · <kbd>Esc</kbd> تفريغ</span>
   <span class="muted">كل حاجة تشتغل بالكيبورد لوحدها.</span>
 </div></div>
 <div id="shortcutPanel"><div class="bar">
@@ -85,10 +87,13 @@
   <span><kbd>Alt</kbd>+<kbd>5</kbd> المبيعات</span>
   <span><kbd>Alt</kbd>+<kbd>6</kbd> العملاء</span>
   <span><kbd>Alt</kbd>+<kbd>7</kbd> الأصناف</span>
+  <span><kbd>Alt</kbd>+<kbd>8</kbd> الجرد</span>
+  <span><kbd>Alt</kbd>+<kbd>9</kbd> سجل المنتهي</span>
   <span><kbd>F2</kbd> رجّع المؤشر للباركود</span>
   <span><kbd>F3</kbd> الكمية</span>
   <span><kbd>F4</kbd> العميل</span>
   <span><kbd>F5</kbd> مصدر الطلب</span>
+  <span><kbd>F6</kbd> حجز كمية</span>
   <span><kbd>F7</kbd> مسح بالكاميرا</span>
   <span><kbd>F9</kbd> الدفع</span>
   <span><kbd>Esc</kbd> تفريغ السلة</span>
@@ -96,7 +101,7 @@
 </div></div>
 <script>
   (function () {
-    var routes = { '1': '/', '2': '/till', '3': '/invoices', '4': '/batches', '5': '/sales', '6': '/customers', '7': '/items' };
+    var routes = { '1': '/', '2': '/till', '3': '/invoices', '4': '/batches', '5': '/sales', '6': '/customers', '7': '/items', '8': '/counts', '9': '/register' };
     document.addEventListener('keydown', function (event) {
       if (event.key === 'F1') { event.preventDefault(); document.getElementById('shortcutPanel').classList.toggle('open'); return; }
       if (event.altKey && routes[event.key]) { event.preventDefault(); window.location.href = routes[event.key]; }

@@ -2,7 +2,7 @@
 
 An expired-stock register and returns ledger for Egyptian pharmacies. It sits beside the pharmacy's existing POS: it owns the batches, the purchase invoices behind them, and the paper and money around expired stock, as required by EDA decree 715/2026.
 
-Status: phase 2 (receiving, batches, the ledger, and the till). The register, claims and the AI extraction come in later phases.
+Status: phase 3 (receiving, batches, the ledger, the till, stock counts and the expired-stock register). Claims and the AI extraction come in later phases.
 
 ## Stack
 
@@ -15,7 +15,7 @@ npm install
 npm run migrate     # creates data/pharmacy.db
 npm run seed        # staff codes and two demo suppliers
 npm start           # http://localhost:3000
-npm test            # 34 tests, node:test, no extra runner
+npm test            # 57 tests, node:test, no extra runner
 npm run recompute   # compare every batch total with its ledger and report drift
 ```
 
@@ -69,3 +69,21 @@ The palette in phase 1 came from another project and is not his choice. It is pr
 - A shift opens at login and closes at logout; sales, returns and claims carry it.
 
 Decisions phase 2 settled: the quote endpoint is authoritative and the till renders its numbers, so the screen never disagrees with the ledger; a role cap limits a customer discount rather than blocking the sale; the camera path is best effort and never blocks the counter.
+
+## What phase 3 adds: counting and the expired-stock register
+
+**Counts are accountability, not just reconciliation.** A session records who counted, when, and the period it covers, which starts where the previous count closed. Each line keeps the expected quantity and the sale price at the moment of counting, and closing values the difference both ways: at cost and at sale price. The difference is posted as ledger movements with the count as their reference, so nothing is ever overwritten and the session stays readable afterwards.
+
+**The shortage report** lists every difference with its two values, then the shifts that worked the period with their staff, sales and returns, and for each short item the shifts that sold it during the period. It records shifts, not blame: nobody is named as responsible in the data model.
+
+**A decision on the session**: charged, logged or written off, with who decided, when and a note. Owner only, and it is the audit trail for a later dispute.
+
+**The expired-stock register** follows decree 715/2026: product name, manufacturer, batch number, expiry date, quantity, supply source, plus register number, date segregated, location, whether the pack was stamped and who recorded it. Entries snapshot the product, manufacturer and supplier as they were at registration, so a later edit to an item cannot rewrite the register. A scan segregates expired batches (they stop being sellable) and numbers them REG-YYYY-NNNN in order.
+
+**The inspection export** prints the register with every field the decree names, a pharmacy name from Settings, totals, and signature lines.
+
+Decisions phase 3 settled: a count's period is derived, never typed; variance is valued at cost and at sale price using the price snapshot at count time; the register numbers by expiry year; timestamps are stored in UTC and displayed in Africa/Cairo.
+
+**Holds at the till.** A customer asks for the last units, so the pharmacist holds them: `F6`, or the hold button beside the scanned item. A hold is not a stock movement. It takes units out of what can be sold (sellable = on hand minus held), it is allocated to specific batches in expiry order exactly like a sale would be, and it expires after the hold duration in Settings (24 hours by default). An expired hold releases itself, an expired batch releases any hold on it, and the owner can release one early. The till shows on hand, held and available separately, and a sale can never reach into held units.
+
+Reorder points are not built yet: they belong to phase 4 with the claims, and they need a per-item minimum, a suggested quantity, and a digest email, which means deciding on an outbound mail path first.

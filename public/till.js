@@ -53,13 +53,14 @@
     if (!value) return;
     try {
       const data = await post('/api/till/scan', { code: value });
-      const rows = data.batches.map((b) => `<tr><td>${b.batch_no}</td><td class="num">${b.expiry_month}</td><td class="num">${b.qty_on_hand}</td><td class="num">${money(b.unit_cost_piasters)}</td></tr>`).join('');
+      const rows = data.batches.map((b) => `<tr><td>${b.batch_no}</td><td class="num">${b.expiry_month}</td><td class="num">${b.qty_on_hand}</td><td class="num">${b.held_qty}</td><td class="num">${b.available_qty}</td><td class="num">${money(b.unit_cost_piasters)}</td></tr>`).join('');
       setLookup(`
-        <div><strong>${data.item.name}</strong> — متاح ${data.available} · سعر ${money(data.item.pricePiasters)}</div>
-        <div class="scroll" style="margin-top:6px"><table><thead><tr><th>تشغيلة</th><th>انتهاء</th><th>متاح</th><th>تكلفة</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div><strong>${data.item.name}</strong> — متاح للبيع ${data.available} · محجوز ${data.held} · إجمالي ${data.onHand} · سعر ${money(data.item.pricePiasters)}</div>
+        <div class="scroll" style="margin-top:6px"><table><thead><tr><th>تشغيلة</th><th>انتهاء</th><th>على الرف</th><th>محجوز</th><th>متاح</th><th>تكلفة</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="row" style="margin-top:8px">
           <label style="margin:0">الكمية <input id="qty" inputmode="numeric" value="1" style="width:90px;display:inline-block"></label>
           <button type="button" id="addBtn">أضف (Enter)</button>
+          <button type="button" id="holdBtn" class="ghost">احجز (F6)</button>
           <span class="muted">البيع هياخد الأقرب انتهاءً الأول.</span>
         </div>`);
       const qtyEl = document.getElementById('qty');
@@ -67,10 +68,21 @@
       qtyEl.select();
       qtyEl.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); addLine(data.item, Number(qtyEl.value) || 1); } });
       document.getElementById('addBtn').addEventListener('click', () => addLine(data.item, Number(qtyEl.value) || 1));
+      document.getElementById('holdBtn').addEventListener('click', () => holdItem(data.item, Number(qtyEl.value) || 1));
       codeEl.value = '';
     } catch (error) {
       setLookup(`<span style="color:#a33">الصنف مش موجود بالباركود ${value}. اكتب الاسم أو أضف الصنف من شاشة الأصناف.</span>`);
       codeEl.select();
+    }
+  }
+
+  async function holdItem(item, qty) {
+    try {
+      const result = await post('/api/till/hold', { itemId: item.id, qty, customerId: customerEl.value || null, hours: window.TILL?.holdHours ?? null });
+      setLookup(`<span style="color:#1f4d2b">اتحجز ${result.qty} من ${item.name} لحد ${new Date(result.expiresAt).toLocaleString('ar-EG')}. مش هتتباع لحد تاني.</span>`);
+      codeEl.focus();
+    } catch (error) {
+      setLookup(`<span style="color:#a33">مش قادر أحجز: ${error.message === 'insufficient_stock' ? 'الكمية أكبر من المتاح للبيع' : error.message}</span>`);
     }
   }
 
@@ -205,6 +217,7 @@
     else if (event.key === 'F3') { event.preventDefault(); document.getElementById('qty')?.focus(); }
     else if (event.key === 'F4') { event.preventDefault(); customerEl.focus(); }
     else if (event.key === 'F5') { event.preventDefault(); sourceEl.focus(); }
+    else if (event.key === 'F6') { event.preventDefault(); document.getElementById('holdBtn')?.click(); }
     else if (event.key === 'F7') { event.preventDefault(); openCamera(); }
     else if (event.key === 'F9') { event.preventDefault(); pay(); }
     else if (event.key === 'Escape') { event.preventDefault(); clearCart(); }
