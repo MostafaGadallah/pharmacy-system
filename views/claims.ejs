@@ -7,6 +7,10 @@
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <p class="muted">المطالبة لازم توصل للموزع خلال ١٥ يوم من انتهاء الصلاحية، والموزع بيستلم خلال ١٥ يوم من الطلب. العدّادين على الصفحة، مش في دماغ حد.</p>
 
+<form method="get" action="/claims" class="row" style="margin-bottom:8px">
+  <label>شهر السقف <input name="month" value="<%= month %>" placeholder="2026-12" style="width:130px" dir="ltr"></label>
+  <button class="ghost">اعرض</button>
+</form>
 <h2>سقف ٣٪ لشهر <%= month %></h2>
 <div class="scroll"><table>
   <thead><tr><th>المورد</th><th>مشتريات الشهر</th><th>السقف ٣٪</th><th>المستخدم</th><th>الباقي</th><th>التجاوز</th><th></th></tr></thead>
