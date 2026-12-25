@@ -635,7 +635,8 @@ app.get('/suppliers/:id/codes', requireUser, (req, res) => {
   const q = String(req.query.q ?? '').trim();
   res.render('supplier_codes', {
     supplier,
-    codes: supplierCodes.listCodes(db, supplier.id),
+    codes: supplierCodes.listCodes(db, supplier.id, { q }),
+    codeCount: supplierCodes.countCodes(db, supplier.id),
     results: supplierCodes.searchItems(db, q),
     q,
     code: String(req.query.code ?? '').trim(),
@@ -985,7 +986,11 @@ app.get('/register/export', requireUser, (req, res) => {
   });
 });
 
-app.get('/counts', requireUser, (req, res) => {
+// The count screen's scope picker searches instead of listing the catalogue: a pharmacy with five
+// thousand items cannot pick a shelf out of a five thousand row list, and the page took 390ms to
+// render it. The chosen items ride in the URL while the user searches, so narrowing the search
+// never loses what was already picked.
+function countsScreen(req) {
   const open = counts.getOpenCount(db);
   const history = db
     .prepare(
@@ -993,8 +998,30 @@ app.get('/counts', requireUser, (req, res) => {
          FROM stock_counts c ORDER BY c.id DESC LIMIT 30`
     )
     .all();
-  const items = db.prepare('SELECT id, name_ar, name_en, barcode FROM items ORDER BY name_en').all();
-  res.render('counts', { open, history, items, error: null });
+  const chosen = String(req.query.chosen ?? '')
+    .split(',')
+    .map((id) => Number(id))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  const chosenItems = chosen.length
+    ? db
+        .prepare(`SELECT id, name_ar, name_en, barcode FROM items WHERE id IN (${chosen.map(() => '?').join(',')}) ORDER BY name_en`)
+        .all(...chosen)
+    : [];
+  const q = String(req.query.q ?? '').trim();
+  const items = q
+    ? db
+        .prepare(
+          `SELECT id, name_ar, name_en, barcode FROM items
+            WHERE name_en LIKE ? OR name_ar LIKE ? OR barcode LIKE ?
+            ORDER BY name_en LIMIT 100`
+        )
+        .all(`%${q}%`, `%${q}%`, `%${q}%`)
+    : [];
+  return { open, history, items, q, chosenItems, chosen: chosenItems.map((item) => item.id).join(','), error: null };
+}
+
+app.get('/counts', requireUser, (req, res) => {
+  res.render('counts', countsScreen(req));
 });
 
 app.post('/counts', requireUser, (req, res) => {
@@ -1009,10 +1036,7 @@ app.post('/counts', requireUser, (req, res) => {
     });
     res.redirect(`/counts/${count.id}`);
   } catch (error) {
-    const open = counts.getOpenCount(db);
-    const history = db.prepare('SELECT c.*, (SELECT COUNT(*) FROM stock_count_lines l WHERE l.count_id = c.id) AS lines FROM stock_counts c ORDER BY c.id DESC LIMIT 30').all();
-    const items = db.prepare('SELECT id, name_ar, name_en, barcode FROM items ORDER BY name_en').all();
-    res.status(400).render('counts', { open, history, items, error: error.message });
+    res.status(400).render('counts', { ...countsScreen(req), error: error.message });
   }
 });
 

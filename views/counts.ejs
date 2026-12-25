@@ -12,12 +12,40 @@
     <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="high_value" style="width:auto"> جرد دوري: أعلى قيمة مخزون</label>
     <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="zone" style="width:auto"> منطقة أو رف: <input name="scope_label" placeholder="مثال: رف ٣ - الأدوية الباردة" style="width:60%;display:inline-block"></label>
     <label style="display:block;margin:6px 0"><input type="radio" name="scope_type" value="items" style="width:auto"> أصناف أختارها بنفسي:</label>
-    <select name="item_ids" multiple size="8" style="margin-bottom:8px">
-      <% items.forEach(function(i){ %><option value="<%= i.id %>"><%= i.name_ar || i.name_en %><%= i.barcode ? ' — ' + i.barcode : '' %></option><% }) %>
-    </select>
+    <% chosenItems.forEach(function(i){ %>
+      <input type="hidden" name="item_ids" value="<%= i.id %>">
+    <% }) %>
+    <% if (chosenItems.length) { %>
+      <div class="muted" style="margin:4px 0">المختار (<%= chosenItems.length %>):
+        <% chosenItems.forEach(function(i, n){ %><%= i.name_ar || i.name_en %><%= n < chosenItems.length - 1 ? ' · ' : '' %><% }) %>
+        — <a href="/counts?q=<%= encodeURIComponent(q) %>">امسح الاختيار</a>
+      </div>
+    <% } %>
+    <p class="muted" style="margin:6px 0">اكتب اسم الصنف أو الباركود في خانة البحث فوق، وأضف اللي تعدّه.</p>
     <label>ملاحظة على الجرد (اختياري)<input name="note" placeholder="جرد آخر الشهر"></label>
     <div class="row"><button>ابدأ الجرد</button></div>
   </form>
+  <form method="get" action="/counts" class="row" style="max-width:760px;gap:8px;margin-bottom:10px">
+  <input name="q" value="<%= q %>" placeholder="ابحث باسم الصنف أو الباركود لإضافته لنطاق الجرد" style="width:360px">
+  <input type="hidden" name="chosen" value="<%= chosen %>">
+  <button class="ghost">ابحث</button>
+</form>
+<% if (items.length) { %>
+  <div class="scroll" style="max-width:760px;max-height:240px;overflow:auto;margin-bottom:10px"><table>
+    <thead><tr><th>الصنف</th><th>الباركود</th><th></th></tr></thead>
+    <tbody>
+    <% items.forEach(function(i){ %>
+      <tr>
+        <td><%= i.name_ar || i.name_en %></td>
+        <td dir="ltr"><%= i.barcode || '—' %></td>
+        <td><a href="/counts?q=<%= encodeURIComponent(q) %>&chosen=<%= encodeURIComponent((chosen ? chosen + ',' : '') + i.id) %>">أضف</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+<% } else if (q) { %>
+  <p class="muted" style="max-width:760px">مفيش صنف بالاسم ده.</p>
+<% } %>
 <% } %>
 
 <h2>الجرد السابق</h2>

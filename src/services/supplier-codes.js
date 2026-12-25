@@ -7,16 +7,36 @@
 
 const { immediate, audit } = require('../db');
 
-function listCodes(db, supplierId) {
-  return db
+function listCodes(db, supplierId, { q = '', limit = 200 } = {}) {
+  const term = String(q ?? '').trim();
+  const like = `%${term}%`;
+  // How many invoice lines carry each code comes from one grouped query, not a subquery per row:
+  // a distributor with thousands of codes made the screen take most of a second.
+  const usage = new Map(
+    db
+      .prepare(
+        `SELECT raw_supplier_code AS code, COUNT(*) AS n
+           FROM purchase_invoice_lines l JOIN purchase_invoices i ON i.id = l.invoice_id
+          WHERE i.supplier_id = ?
+          GROUP BY raw_supplier_code`
+      )
+      .all(Number(supplierId))
+      .map((row) => [row.code, row.n])
+  );
+  const rows = db
     .prepare(
-      `SELECT c.supplier_code, c.item_id, i.name_ar, i.name_en, i.barcode,
-              (SELECT COUNT(*) FROM purchase_invoice_lines l WHERE l.raw_supplier_code = c.supplier_code) AS invoices
+      `SELECT c.supplier_code, c.item_id, i.name_ar, i.name_en, i.barcode
          FROM supplier_item_codes c JOIN items i ON i.id = c.item_id
         WHERE c.supplier_id = ?
-        ORDER BY i.name_en`
+          AND (? = '' OR c.supplier_code LIKE ? OR i.name_en LIKE ? OR i.name_ar LIKE ? OR i.barcode LIKE ?)
+        ORDER BY i.name_en LIMIT ?`
     )
-    .all(Number(supplierId));
+    .all(Number(supplierId), term, like, like, like, like, Number(limit));
+  return rows.map((row) => ({ ...row, invoices: usage.get(row.supplier_code) ?? 0 }));
+}
+
+function countCodes(db, supplierId) {
+  return db.prepare('SELECT COUNT(*) AS n FROM supplier_item_codes WHERE supplier_id = ?').get(Number(supplierId)).n;
 }
 
 function setCode(db, { supplierId, supplierCode, itemId, userId = null }) {
@@ -73,4 +93,4 @@ function searchItems(db, query, limit = 20) {
     .all(like, like, like, Number(limit));
 }
 
-module.exports = { listCodes, setCode, removeCode, searchItems };
+module.exports = { listCodes, countCodes, setCode, removeCode, searchItems };

@@ -7,7 +7,12 @@
   بيودّي كل فاتورة جاية بالكود ده لدفعة وتكلفة وهامش تانيين، فالمفروض يتراجع.
 </p>
 
-<h2>الأكواد المربوطة (<%= codes.length %>)</h2>
+<h2>الأكواد المربوطة (<%= codeCount %>)</h2>
+<form method="get" action="/suppliers/<%= supplier.id %>/codes" class="row" style="margin-bottom:8px;gap:8px">
+  <input name="q" value="<%= q %>" placeholder="كود أو اسم صنف" style="width:260px">
+  <button class="ghost">ابحث</button>
+  <span class="muted"><%= codeCount > codes.length ? 'بتشوف ' + codes.length + ' من ' + codeCount : '' %></span>
+</form>
 <% if (!codes.length) { %>
   <p class="muted">مفيش أكواد مربوطة للمورد ده لسه. اكتب الكود تحت وابحث عن الصنف واربطه.</p>
 <% } else { %>
