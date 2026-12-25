@@ -1,5 +1,10 @@
 <%- include('partials/head', { title: 'الطلب' }) %>
 <h1>الطلب</h1>
+<style>
+  /* The header row was set at the table default, small enough that the two dots on ت drop
+     out at 100% zoom and المتاح reads as المناح. Headers on this page get their own size. */
+  table th { font-size: 13px; font-weight: 700; letter-spacing: 0; }
+</style>
 <% if (error) { %><div class="err"><%= error %></div><% } %>
 <% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
 <p class="muted">قايمة واحدة بالأصناف اللي وصلت للحد الأدنى أو أقل، ومعاها المتاح فعليًا (المخزون ناقص المحجوز) والكمية المقترحة. البريد مش مظبوط لسه: محتاج مسار إرسال، والعنوان مكانه في الإعدادات.</p>
@@ -12,7 +17,7 @@
   <p>مفيش صنف تحت الحد الأدنى. حدد الحد الأدنى لكل صنف من الجدول تحت.</p>
 <% } else { %>
 <div class="scroll"><table>
-  <tr><th>الصنف</th><th>المتاح</th><th>الحد الأدنى</th><th>مبيعات ٣٠ يوم</th><th>تغطية (يوم)</th><th>اطلب</th><th>تعديل النقاط</th></tr>
+  <thead><tr><th>الصنف</th><th>المتاح</th><th>الحد الأدنى</th><th>مبيعات ٣٠ يوم</th><th>تغطية (يوم)</th><th>اطلب</th><th>تعديل النقاط</th></tr></thead>
   <% lines.forEach(function(l){ %>
   <tr>
     <td><%= l.name_ar || l.name_en %><div class="muted" style="font-size:12px"><%= l.barcode || '' %></div></td>
