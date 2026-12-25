@@ -440,12 +440,27 @@ app.get('/counts', requireUser, (req, res) => {
          FROM stock_counts c ORDER BY c.id DESC LIMIT 30`
     )
     .all();
-  res.render('counts', { open, history });
+  const items = db.prepare('SELECT id, name_ar, name_en, barcode FROM items ORDER BY name_en').all();
+  res.render('counts', { open, history, items, error: null });
 });
 
 app.post('/counts', requireUser, (req, res) => {
-  const count = counts.startCount(db, { userId: req.user.id, note: String(req.body.note ?? '').trim() || null });
-  res.redirect(`/counts/${count.id}`);
+  try {
+    const itemIds = [].concat(req.body.item_ids ?? []).map(Number).filter(Boolean);
+    const count = counts.startCount(db, {
+      userId: req.user.id,
+      note: String(req.body.note ?? '').trim() || null,
+      scopeType: String(req.body.scope_type ?? 'fast_movers'),
+      scopeLabel: req.body.scope_label ?? null,
+      itemIds,
+    });
+    res.redirect(`/counts/${count.id}`);
+  } catch (error) {
+    const open = counts.getOpenCount(db);
+    const history = db.prepare('SELECT c.*, (SELECT COUNT(*) FROM stock_count_lines l WHERE l.count_id = c.id) AS lines FROM stock_counts c ORDER BY c.id DESC LIMIT 30').all();
+    const items = db.prepare('SELECT id, name_ar, name_en, barcode FROM items ORDER BY name_en').all();
+    res.status(400).render('counts', { open, history, items, error: error.message });
+  }
 });
 
 app.get('/counts/:id', requireUser, (req, res) => {
@@ -456,8 +471,17 @@ app.get('/counts/:id', requireUser, (req, res) => {
     count,
     query,
     results: query ? counts.searchBatches(db, query) : [],
+    worksheet: counts.worksheet(db, count.id),
     lines: counts.countLines(db, count.id),
     summary: counts.countSummary(db, count.id),
+    causes: [
+      ['', 'بدون سبب'],
+      ['unposted_receipt', 'فاتورة شراء مش متسجلة'],
+      ['unapplied_return', 'مرتجع مش متطبق'],
+      ['dispensing_error', 'خطأ صرف'],
+      ['shortage', 'نقص'],
+      ['other', 'حاجة تانية'],
+    ],
   });
 });
 
@@ -475,6 +499,31 @@ app.post('/counts/:id/lines', requireUser, (req, res) => {
     res.redirect(back);
   } catch (error) {
     res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="${back}">رجوع</a></p>`);
+  }
+});
+
+app.post('/counts/:id/worksheet', requireUser, (req, res) => {
+  const countId = Number(req.params.id);
+  try {
+    const batchIds = [].concat(req.body.batch_id ?? []);
+    const counted = [].concat(req.body.counted ?? []);
+    const causesIn = [].concat(req.body.cause ?? []);
+    const reasons = [].concat(req.body.reason ?? []);
+    const rows = batchIds.map((id, i) => ({ batchId: Number(id), countedQty: counted[i], causeCode: causesIn[i] || null, reason: reasons[i] || null }));
+    const result = counts.recordWorksheet(db, { countId, rows, userId: req.user.id });
+    res.redirect(`/counts/${countId}?saved=${result.recorded}&skipped=${result.skipped}`);
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/counts/${countId}">رجوع</a></p>`);
+  }
+});
+
+app.post('/counts/:id/cancel', requireUser, (req, res) => {
+  const countId = Number(req.params.id);
+  try {
+    counts.cancelCount(db, { countId, userId: req.user.id, note: String(req.body.note ?? '').trim() || null });
+    res.redirect('/counts');
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/counts/${countId}">رجوع</a></p>`);
   }
 });
 

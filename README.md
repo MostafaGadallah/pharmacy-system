@@ -82,6 +82,14 @@ Decisions phase 2 settled: the quote endpoint is authoritative and the till rend
 
 **The inspection export** prints the register with every field the decree names, a pharmacy name from Settings, totals, and signature lines.
 
+**Scope, worksheet, scanner, cancel (phase 3b).** A count always covers a scope, never "everything": a cycle count of the 30 fastest movers in the last 30 days (the default), a cycle count of the 30 items holding the most stock value, a named zone or shelf, or a list of chosen items. The scope is snapshotted into `stock_count_scope_items` when the count starts, so the sheet somebody counts from does not change under them if stock moves meanwhile. The worksheet lists every batch of those items with the system quantity and whatever was already recorded; the scanner and search path still works for a shelf walk, and a barcode now matches in the same search.
+
+A blank worksheet cell means "not counted" and posts nothing. Zero means somebody counted and found none. This is the one rule that keeps a count honest: a blank read as zero would invent a shortage for every row nobody got to, and a false shortage is worse than no count at all.
+
+Nothing moves until approval. Recording lines writes only count lines; the ledger receives the differences when the count is closed. A count can be cancelled instead, which closes it with no movements and no trace in the ledger, and a cancelled count takes no more lines.
+
+Every variance line carries a cause: unposted receipt, unapplied return, dispensing error, shortage, or other, with the free-text reason kept beside it. The report groups the causes and shows each line's cause next to the shift attribution, so a shortage that is really a missing purchase invoice reads as one instead of as loss.
+
 Decisions phase 3 settled: a count's period is derived, never typed; variance is valued at cost and at sale price using the price snapshot at count time; the register numbers by expiry year; timestamps are stored in UTC and displayed in Africa/Cairo.
 
 **Holds at the till.** A customer asks for the last units, so the pharmacist holds them: `F6`, or the hold button beside the scanned item. A hold is not a stock movement. It takes units out of what can be sold (sellable = on hand minus held), it is allocated to specific batches in expiry order exactly like a sale would be, and it expires after the hold duration in Settings (24 hours by default). An expired hold releases itself, an expired batch releases any hold on it, and the owner can release one early. The till shows on hand, held and available separately, and a sale can never reach into held units.

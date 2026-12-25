@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'جرد ' + count.id }) %>
-<h1>جرد <%= count.id %> <span class="muted" style="font-size:14px"><%= count.status === 'open' ? 'مفتوح' : 'مقفول' %></span></h1>
+<h1>جرد <%= count.id %> <span class="muted" style="font-size:14px"><%= count.cancelled_at ? 'ملغي' : (count.status === 'open' ? 'مفتوح' : 'مقفول') %> · <%= {zone:'منطقة', items:'أصناف مختارة', fast_movers:'سريع الحركة', high_value:'عالي القيمة'}[count.scope_type] || count.scope_type %><%= count.scope_label ? ' (' + count.scope_label + ')' : '' %></span></h1>
 <div class="cards" style="margin-bottom:12px">
   <div class="card"><div class="l">سطور مسجلة</div><div class="n num"><%= summary.lines %></div></div>
   <div class="card"><div class="l">سطور فيها فرق</div><div class="n num"><%= summary.rowsWithVariance %></div></div>
@@ -10,7 +10,27 @@
 <p class="muted">الفترة من <%= (count.period_start || count.started_at).slice(0,16).replace('T',' ') %> إلى <%= count.period_end ? dt(count.period_end) : 'الآن' %></p>
 <div class="row"><a href="/counts/<%= count.id %>/report"><button class="ghost">تقرير العجز والمسؤولية</button></a></div>
 
-<% if (count.status === 'open') { %>
+<% if (count.status === 'open' && !count.cancelled_at) { %>
+<% if (worksheet.length) { %>
+<h2>كشف العد (<%= worksheet.length %> سطر)</h2>
+<p class="muted">اكتب المعدود في السطور اللي عدّيتها. السطر الفاضي معناه "متعدّش" ومش هيعمل فرق. الصفر معناه عدّيت ولقيت مفيش.</p>
+<form method="post" action="/counts/<%= count.id %>/worksheet">
+  <div class="scroll"><table>
+    <tr><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>رصيد النظام</th><th>المعدود</th><th>السبب لو فيه فرق</th></tr>
+    <% worksheet.forEach(function(w){ %>
+    <tr>
+      <td><%= w.name_ar || w.name_en %></td><td><%= w.batch_no %></td><td class="num"><%= w.expiry_month %></td>
+      <td class="num"><%= w.qty_on_hand %></td>
+      <td><input type="hidden" name="batch_id" value="<%= w.batch_id %>"><input name="counted" inputmode="numeric" value="<%= w.counted_qty === null ? '' : w.counted_qty %>" style="width:90px" placeholder="—"></td>
+      <td><select name="cause" style="width:190px"><% causes.forEach(function(c){ %><option value="<%= c[0] %>" <%= w.cause_code === c[0] ? 'selected' : '' %>><%= c[1] %></option><% }) %></select></td>
+    </tr>
+    <% }) %>
+  </table></div>
+  <div class="row"><button>حفظ الكشف</button><span class="muted">مفيش أي حركة مخزن قبل الاعتماد.</span></div>
+</form>
+<% } %>
+
+<h2>عدّ بالباركود أو البحث</h2>
 <form method="get" action="/counts/<%= count.id %>" class="invoice" style="max-width:640px">
   <label>دوّر على الصنف أو التشغيلة (Enter للبحث)
     <input name="q" value="<%= query %>" autofocus autocomplete="off">
@@ -51,10 +71,13 @@
 </table></div>
 <% } %>
 
-<% if (count.status === 'open') { %>
-<h2>إقفال الجرد</h2>
+<% if (count.status === 'open' && !count.cancelled_at) { %>
+<h2>الاعتماد</h2>
 <form method="post" action="/counts/<%= count.id %>/close">
-  <div class="row"><button>اقفل الجرد وترحيل الفروق</button><span class="muted">كل فرق بيتحول حركة في الدفتر باسم الجرد ده.</span></div>
+  <div class="row"><button>اعتمد الجرد وترحيل الفروق</button><span class="muted">قبل الاعتماد مفيش أي حركة مخزن. بعده الجرد بيتقفل ومش بيتعدل.</span></div>
+</form>
+<form method="post" action="/counts/<%= count.id %>/cancel" style="margin-top:8px">
+  <div class="row"><button class="ghost">إلغاء الجرد</button><span class="muted">الإلغاء مالوش أي أثر في الدفتر.</span></div>
 </form>
 <% } %>
 <%- include('partials/foot') %>
