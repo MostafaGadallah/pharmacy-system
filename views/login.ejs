@@ -1,0 +1,10 @@
+<%- include('partials/head', { title: 'دخول' }) %>
+<h1>دخول</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<form method="post" action="/login" class="invoice" style="max-width:360px">
+  <label>كود الموظف<input name="staff_code" inputmode="numeric" autofocus></label>
+  <label style="margin-top:8px">الرقم السري<input name="pin" type="password" inputmode="numeric"></label>
+  <div class="row"><button>دخول</button></div>
+</form>
+<p class="muted">كودات التجربة: 1001 صاحب الصيدلية، 1002 صيدلي، 1003 مشتريات. الرقم السري 1234 / 2345 / 3456.</p>
+<%- include('partials/foot') %>

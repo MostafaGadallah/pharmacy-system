@@ -1,0 +1,22 @@
+{
+  "name": "pharmacy-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "صيدلية — expired-stock register and returns ledger for Egyptian pharmacies",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "recompute": "node src/services/recompute.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.0.0",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2"
+  }
+}

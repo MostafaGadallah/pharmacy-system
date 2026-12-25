@@ -1,0 +1,9 @@
+<%- include('partials/head', { title: 'الأصناف' }) %>
+<h1>الأصناف</h1>
+<div class="scroll"><table>
+<tr><th>#</th><th>الصنف</th><th>الاسم العربي</th><th>الباركود</th><th>الرصيد</th></tr>
+<% items.forEach(function(i){ %>
+<tr><td class="num"><%= i.id %></td><td><%= i.name_en %></td><td><%= i.name_ar || '' %></td><td class="num"><%= i.barcode || '' %></td><td class="num"><%= i.on_hand %></td></tr>
+<% }) %>
+</table></div>
+<%- include('partials/foot') %>

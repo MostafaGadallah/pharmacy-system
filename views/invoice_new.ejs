@@ -1,0 +1,36 @@
+<%- include('partials/head', { title: 'فاتورة جديدة' }) %>
+<h1>فاتورة شراء</h1>
+<% if (error) { %><div class="err"><%= error %></div><% } %>
+<form method="post" action="/invoices" class="invoice">
+  <div class="grid">
+    <label>المورد
+      <select name="supplier_id" required>
+        <% suppliers.forEach(function(s){ %><option value="<%= s.id %>"><%= s.name %> (<%= s.code %>)</option><% }) %>
+      </select>
+    </label>
+    <label>رقم الفاتورة<input name="invoice_no" required value="<%= form && form.invoice_no || '' %>"></label>
+    <label>التاريخ<input name="invoice_date" type="date" required value="<%= form && form.invoice_date || new Date().toISOString().slice(0,10) %>"></label>
+    <label>خصم على الفاتورة (ج.م)<input name="discount" inputmode="decimal" value="<%= form && form.discount || '0' %>"></label>
+  </div>
+
+  <div class="lines">
+    <% var rows = 5; %>
+    <% for (var r = 0; r < rows; r++) { %>
+    <div class="linebox">
+      <span class="lineno">سطر <%= r + 1 %></span>
+      <div class="line">
+        <input name="line_code" placeholder="كود المورد">
+        <input name="line_name" placeholder="اسم الصنف">
+        <input name="line_qty" placeholder="كمية" inputmode="numeric">
+        <input name="line_bonus" placeholder="بونص" inputmode="numeric">
+        <input name="line_price" placeholder="سعر الوحدة" inputmode="decimal">
+        <input name="line_batch" placeholder="تشغيلة">
+        <input name="line_expiry" placeholder="2027-05" pattern="\d{4}-\d{2}">
+      </div>
+    </div>
+    <% } %>
+  </div>
+  <p class="muted">الصلاحية بصيغة سنة-شهر زي ما هي مطبوعة على العلبة. سيب السطر فاضي لو مش مستخدم.</p>
+  <div class="row"><button>تسجيل الفاتورة</button></div>
+</form>
+<%- include('partials/foot') %>

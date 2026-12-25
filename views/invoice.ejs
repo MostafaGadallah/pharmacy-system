@@ -1,0 +1,22 @@
+<%- include('partials/head', { title: 'فاتورة ' + invoice.invoice_no }) %>
+<h1>فاتورة <%= invoice.invoice_no %> — <%= invoice.supplier %></h1>
+<p class="muted">التاريخ <span class="num"><%= invoice.invoice_date %></span> · الإجمالي <span class="num"><%= money(invoice.total_piasters) %></span> ج.م · خصم <span class="num"><%= money(invoice.discount_piasters) %></span></p>
+<div class="scroll"><table>
+<tr><th>#</th><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>كمية</th><th>بونص</th><th>سعر</th><th>خصم سطر</th><th>صافي</th><th>تكلفة الوحدة</th><th>فرق تقريب</th><th>رصيد الدفعة</th></tr>
+<% lines.forEach(function(l){ %>
+<tr>
+  <td class="num"><%= l.line_no %></td>
+  <td><%= l.name_ar || l.name_en %></td>
+  <td><%= l.batch_no %></td>
+  <td class="num"><%= l.expiry_month %></td>
+  <td class="num"><%= l.qty %></td>
+  <td class="num"><%= l.bonus_qty %></td>
+  <td class="num"><%= money(l.unit_price_piasters) %></td>
+  <td class="num"><%= money(l.line_discount_piasters) %></td>
+  <td class="num"><%= money(l.net_piasters) %></td>
+  <td class="num"><%= money(l.unit_cost_piasters) %></td>
+  <td class="num"><%= money(l.cost_remainder_piasters) %></td>
+  <td class="num"><%= l.qty_on_hand %></td>
+</tr><% }) %>
+</table></div>
+<%- include('partials/foot') %>

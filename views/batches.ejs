@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'الدفعات' }) %>
+<h1>الدفعات بترتيب الصلاحية</h1>
+<p class="muted">ده ترتيب FEFO اللي البيع بيمشي عليه: الأقرب انتهاءً الأول، وبعدين الأقدم استلامًا.</p>
+<div class="scroll"><table>
+<tr><th>#</th><th>الصنف</th><th>تشغيلة</th><th>انتهاء</th><th>المورد</th><th>الرصيد</th><th>تكلفة الوحدة</th><th>الحالة</th></tr>
+<% batches.forEach(function(b){ %>
+<tr>
+  <td class="num"><%= b.id %></td><td><%= b.name_ar || b.name_en %></td><td><%= b.batch_no %></td>
+  <td class="num"><%= b.expiry_month %></td><td><%= b.supplier %></td><td class="num"><%= b.qty_on_hand %></td>
+  <td class="num"><%= money(b.unit_cost_piasters) %></td><td><%= b.status %></td>
+</tr><% }) %>
+</table></div>
+<%- include('partials/foot') %>

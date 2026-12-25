@@ -1,0 +1,32 @@
+<%- include('partials/head', { title: 'اللوحة' }) %>
+<h1>اللوحة</h1>
+<div class="cards">
+  <div class="card"><div class="n num"><%= counts.items %></div><div class="l">صنف</div></div>
+  <div class="card"><div class="n num"><%= counts.batches %></div><div class="l">دفعة فيها رصيد</div></div>
+  <div class="card"><div class="n num"><%= counts.invoices %></div><div class="l">فاتورة شراء</div></div>
+  <div class="card"><div class="n num"><%= money(stock) %></div><div class="l">قيمة المخزون (ج.م)</div></div>
+</div>
+
+<h2>حالة الدفتر</h2>
+<% if (drift.driftCount === 0) { %>
+  <div class="ok">الدفتـر مطابق: <%= drift.checked %> دفعة، مفيش فرق بين الرصيد وحركات المخزن.</div>
+<% } else { %>
+  <div class="err">فيه <%= drift.driftCount %> دفعة رصيدها مش مطابق للدفتر. النظام بيبلّغ ومش بيصلّح لوحده.</div>
+  <div class="scroll"><table><tr><th>الدفعة</th><th>الرصيد</th><th>الدفتر</th></tr>
+  <% drift.drift.forEach(function(d){ %><tr><td><%= d.batch_id %></td><td class="num"><%= d.qty_on_hand %></td><td class="num"><%= d.ledger_qty %></td></tr><% }) %>
+  </table></div>
+<% } %>
+
+<h2>أقرب صلاحية</h2>
+<div class="scroll"><table>
+<tr><th>الصنف</th><th>التشغيلة</th><th>الانتهاء</th><th>الرصيد</th></tr>
+<% expiring.forEach(function(b){ %><tr><td><%= b.name_en %></td><td><%= b.batch_no %></td><td class="num"><%= b.expiry_month %></td><td class="num"><%= b.qty_on_hand %></td></tr><% }) %>
+</table></div>
+
+<h2>آخر الفواتير</h2>
+<div class="row"><a href="/invoices/new"><button>فاتورة شراء جديدة</button></a></div>
+<div class="scroll"><table>
+<tr><th>#</th><th>المورد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>الإجمالي</th></tr>
+<% invoices.forEach(function(i){ %><tr><td><a href="/invoices/<%= i.id %>"><%= i.id %></a></td><td><%= i.supplier %></td><td><%= i.invoice_no %></td><td class="num"><%= i.invoice_date %></td><td class="num"><%= money(i.total_piasters) %></td></tr><% }) %>
+</table></div>
+<%- include('partials/foot') %>

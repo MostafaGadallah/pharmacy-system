@@ -1,0 +1,14 @@
+<%- include('partials/head', { title: 'الفواتير' }) %>
+<h1>فواتير الشراء</h1>
+<div class="row"><a href="/invoices/new"><button>فاتورة جديدة</button></a></div>
+<div class="scroll"><table>
+<tr><th>#</th><th>المورد</th><th>رقم الفاتورة</th><th>التاريخ</th><th>سطور</th><th>قبل الخصم</th><th>خصم</th><th>الإجمالي</th></tr>
+<% invoices.forEach(function(i){ %>
+<tr>
+  <td><a href="/invoices/<%= i.id %>"><%= i.id %></a></td>
+  <td><%= i.supplier %></td><td><%= i.invoice_no %></td><td class="num"><%= i.invoice_date %></td>
+  <td class="num"><%= i.lines %></td><td class="num"><%= money(i.subtotal_piasters) %></td>
+  <td class="num"><%= money(i.discount_piasters) %></td><td class="num"><%= money(i.total_piasters) %></td>
+</tr><% }) %>
+</table></div>
+<%- include('partials/foot') %>
