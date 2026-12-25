@@ -11,6 +11,7 @@ const { resolveBarcode, recordSale, recordReturn, cancelSale, updateDeliveryStat
 const { openShift, closeShift } = require('./services/shifts');
 const register = require('./services/register');
 const counts = require('./services/counts');
+const holds = require('./services/holds');
 const { parseMoneyToPiasters, formatPiasters } = require('./domain/money');
 const auth = require('./auth');
 
@@ -112,12 +113,55 @@ app.get('/', requireUser, (req, res) => {
 });
 
 app.get('/till', requireUser, (req, res) => {
+  holds.sweepExpiredHolds(db);
   const customers = db.prepare('SELECT id, name, phone, discount_bp FROM customers ORDER BY name').all();
   const shift = db.prepare('SELECT * FROM shifts WHERE user_id = ? AND closed_at IS NULL').get(req.user.id);
-  res.render('till', { customers, shift });
+  res.render('till', { customers, shift, activeHolds: holds.activeHolds(db), holdHours: holds.holdHours(db) });
+});
+
+app.get('/holds', requireUser, (req, res) => {
+  holds.sweepExpiredHolds(db);
+  res.render('holds', { activeHolds: holds.activeHolds(db), holdHours: holds.holdHours(db) });
+});
+
+app.post('/api/till/hold', requireUserApi, (req, res) => {
+  try {
+    const result = holds.createHold(db, {
+      itemId: Number(req.body.itemId),
+      qty: Number(req.body.qty),
+      customerId: req.body.customerId ? Number(req.body.customerId) : null,
+      hours: req.body.hours ? Number(req.body.hours) : null,
+      note: req.body.note ?? null,
+      userId: req.user.id,
+    });
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/api/till/hold/release', requireUserApi, (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ ok: false, error: 'owner_only' });
+  try {
+    const result = holds.releaseHold(db, { holdId: req.body.holdId ? Number(req.body.holdId) : null, itemId: req.body.itemId ? Number(req.body.itemId) : null, userId: req.user.id });
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.post('/holds/release', requireUser, (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).send('<p dir="rtl">فك الحجز لصاحب الصيدلية فقط</p>');
+  try {
+    holds.releaseHold(db, { holdId: Number(req.body.hold_id), userId: req.user.id });
+    res.redirect('/holds');
+  } catch (error) {
+    res.status(400).send(`<p dir="rtl">${error.message}</p><p><a href="/holds">رجوع</a></p>`);
+  }
 });
 
 app.post('/api/till/scan', requireUserApi, (req, res) => {
+  holds.sweepExpiredHolds(db);
   const found = resolveBarcode(db, req.body.code);
   if (!found) return res.status(404).json({ ok: false, error: 'item_not_found' });
   res.json({ ok: true, ...found });
@@ -466,14 +510,17 @@ app.post('/counts/:id/decision', requireUser, (req, res) => {
 });
 
 app.get('/settings', requireUser, (req, res) => {
-  res.render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: req.query.saved === '1', error: null });
+  res.render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: req.query.saved === '1', error: null });
 });
 
 app.post('/settings', requireUser, (req, res) => {
-  if (req.user.role !== 'owner') return res.status(403).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
+  if (req.user.role !== 'owner') return res.status(403).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: false, error: 'الإعدادات لصاحب الصيدلية فقط' });
   const name = String(req.body.pharmacy_name ?? '').trim();
-  if (!name) return res.status(400).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), saved: false, error: 'الاسم مطلوب' });
+  if (!name) return res.status(400).render('settings', { pharmacy: getSetting('pharmacy_name', 'صيدلية'), holdHours: holds.holdHours(db), saved: false, error: 'الاسم مطلوب' });
+  const hours = Number(req.body.hold_hours ?? 24);
+  if (!Number.isFinite(hours) || hours <= 0 || hours > 720) return res.status(400).render('settings', { pharmacy: name, holdHours: holds.holdHours(db), saved: false, error: 'مدة الحجز لازم تكون بين ساعة و٧٢٠ ساعة' });
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('pharmacy_name', name);
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run('hold_hours', String(hours));
   audit(db, { userId: req.user.id, action: 'settings.updated', entity: 'settings', entityId: 'pharmacy_name', after: { value: name } });
   res.redirect('/settings?saved=1');
 });

@@ -47,9 +47,26 @@
         <button type="button" id="clearBtn" class="ghost">تفريغ</button>
       </div>
       <div id="payMsg" style="margin-top:8px"></div>
+      <p class="muted" style="margin-top:10px">مدة الحجز الافتراضية <%= holdHours %> ساعة · <a href="/holds">كل الحجوزات</a></p>
       <p class="muted" style="margin-top:10px">الوردية <%= shift ? shift.id : '—' %> · <%= user.name %></p>
     </div>
   </aside>
+
+  <div class="card" style="grid-column:1/-1">
+    <h2 style="margin-top:0">محجوز دلوقتي (<%= activeHolds.length %>)</h2>
+    <% if (activeHolds.length === 0) { %><p class="muted">مفيش حجوزات شغالة.</p><% } else { %>
+    <div class="scroll"><table>
+      <tr><th>الصنف</th><th>تشغيلة</th><th>كمية</th><th>العميل</th><th>ينتهي</th><th>حجزه</th><th></th></tr>
+      <% activeHolds.forEach(function(h){ %>
+      <tr><td><%= h.name_ar || h.name_en %></td><td><%= h.batch_no %></td><td class="num"><%= h.qty %></td>
+      <td><%= h.customer_name || '—' %></td><td><%= dt(h.expires_at) %></td><td><%= h.created_by_name || '' %></td>
+      <td><% if (user.role === 'owner') { %>
+        <form method="post" action="/holds/release" style="margin:0"><input type="hidden" name="hold_id" value="<%= h.id %>"><button class="ghost">فك الحجز</button></form>
+      <% } %></td></tr>
+      <% }) %>
+    </table></div>
+    <% } %>
+  </div>
 </div>
 
 <dialog id="camDialog" style="border:0;border-radius:12px;padding:12px;max-width:520px;width:92%">
@@ -59,6 +76,6 @@
   <div class="row"><button type="button" id="camClose" class="ghost">إغلاق</button></div>
 </dialog>
 
-<script>window.TILL = { roleCapBp: <%= JSON.stringify({ owner: 10000, pharmacist: 1500, purchasing: 0 }[user.role]) %> };</script>
+<script>window.TILL = { roleCapBp: <%= JSON.stringify({ owner: 10000, pharmacist: 1500, purchasing: 0 }[user.role]) %>, holdHours: <%= holdHours %>, isOwner: <%= user.role === 'owner' ? 'true' : 'false' %> };</script>
 <script src="/till.js"></script>
 <%- include('partials/foot') %>

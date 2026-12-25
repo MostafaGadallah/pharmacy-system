@@ -15,7 +15,7 @@ npm install
 npm run migrate     # creates data/pharmacy.db
 npm run seed        # staff codes and two demo suppliers
 npm start           # http://localhost:3000
-npm test            # 50 tests, node:test, no extra runner
+npm test            # 57 tests, node:test, no extra runner
 npm run recompute   # compare every batch total with its ledger and report drift
 ```
 
@@ -83,3 +83,7 @@ Decisions phase 2 settled: the quote endpoint is authoritative and the till rend
 **The inspection export** prints the register with every field the decree names, a pharmacy name from Settings, totals, and signature lines.
 
 Decisions phase 3 settled: a count's period is derived, never typed; variance is valued at cost and at sale price using the price snapshot at count time; the register numbers by expiry year; timestamps are stored in UTC and displayed in Africa/Cairo.
+
+**Holds at the till.** A customer asks for the last units, so the pharmacist holds them: `F6`, or the hold button beside the scanned item. A hold is not a stock movement. It takes units out of what can be sold (sellable = on hand minus held), it is allocated to specific batches in expiry order exactly like a sale would be, and it expires after the hold duration in Settings (24 hours by default). An expired hold releases itself, an expired batch releases any hold on it, and the owner can release one early. The till shows on hand, held and available separately, and a sale can never reach into held units.
+
+Reorder points are not built yet: they belong to phase 4 with the claims, and they need a per-item minimum, a suggested quantity, and a digest email, which means deciding on an outbound mail path first.

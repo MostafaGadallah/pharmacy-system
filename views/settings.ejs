@@ -4,6 +4,7 @@
 <% if (saved) { %><div class="ok">اتحفظ.</div><% } %>
 <form method="post" action="/settings" class="invoice" style="max-width:520px">
   <label>اسم الصيدلية (يظهر على نسخة التفتيش)<input name="pharmacy_name" value="<%= pharmacy %>" required></label>
+  <label style="margin-top:8px">مدة الحجز الافتراضية بالساعات<input name="hold_hours" inputmode="numeric" value="<%= holdHours %>" required></label>
   <div class="row"><button>حفظ</button></div>
 </form>
 <%- include('partials/foot') %>

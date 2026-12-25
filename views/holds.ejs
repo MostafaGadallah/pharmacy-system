@@ -1,0 +1,14 @@
+<%- include('partials/head', { title: 'الحجوزات' }) %>
+<h1>الحجوزات الشغالة</h1>
+<p class="muted">الحجز مش حركة مخزن: الوحدات لسه على الرف، بس مش هتتباع لحد تاني. لما الوقت يخلص بترجع للبيع لوحدها. المدة الافتراضية <%= holdHours %> ساعة وتتغير من <a href="/settings">الإعدادات</a>.</p>
+<% if (activeHolds.length === 0) { %><p class="ok">مفيش حجوزات شغالة.</p><% } else { %>
+<div class="scroll"><table>
+<tr><th>#</th><th>الصنف</th><th>تشغيلة</th><th>انتهاء الدفعة</th><th>كمية</th><th>العميل</th><th>ينتهي</th><th>حجزه</th><th></th></tr>
+<% activeHolds.forEach(function(h){ %>
+<tr><td class="num"><%= h.id %></td><td><%= h.name_ar || h.name_en %></td><td><%= h.batch_no %></td><td class="num"><%= h.expiry_month %></td>
+<td class="num"><%= h.qty %></td><td><%= h.customer_name || '—' %></td><td><%= dt(h.expires_at) %></td><td><%= h.created_by_name || '' %></td>
+<td><% if (user.role === 'owner') { %><form method="post" action="/holds/release" style="margin:0"><input type="hidden" name="hold_id" value="<%= h.id %>"><button class="ghost">فك الحجز</button></form><% } %></td></tr>
+<% }) %>
+</table></div>
+<% } %>
+<%- include('partials/foot') %>

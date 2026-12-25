@@ -63,6 +63,8 @@ function scanExpired(db, { asOfMonth = currentMonth(), userId = null } = {}) {
         batch.batch_no
       );
       db.prepare("UPDATE batches SET status = 'expired' WHERE id = ?").run(batch.id);
+      // A hold on a batch that just expired is meaningless: release it so nothing looks reserved.
+      db.prepare("UPDATE holds SET released_at = ?, release_reason = 'batch_expired' WHERE batch_id = ? AND released_at IS NULL").run(at, batch.id);
       audit(db, { userId, action: 'register.entry', entity: 'batch', entityId: batch.id, after: { register_no: registerNo, qty: batch.qty_on_hand } });
       registered.push({ batchId: batch.id, registerNo, qty: batch.qty_on_hand });
     }

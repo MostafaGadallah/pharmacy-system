@@ -4,6 +4,7 @@ const { immediate, audit } = require('../db');
 const { allocateFefo, InsufficientStockError } = require('../domain/fefo');
 const { effectiveDiscountBp, discountFor } = require('../domain/discounts');
 const { postMovement } = require('./ledger');
+const holds = require('./holds');
 
 const SOURCES = new Set(['walk_in', 'phone', 'delivery']);
 const DELIVERY_TRANSITIONS = {
@@ -16,14 +17,8 @@ const DELIVERY_TRANSITIONS = {
 const nowIso = () => new Date().toISOString();
 
 function liveBatches(db, itemId) {
-  return db
-    .prepare(
-      `SELECT id, batch_no, expiry_month, qty_on_hand, unit_cost_piasters, status, received_at
-         FROM batches
-        WHERE item_id = ? AND status = 'in_stock' AND qty_on_hand > 0
-        ORDER BY expiry_month ASC, received_at ASC, id ASC`
-    )
-    .all(itemId);
+  // Sellable, not on hand: units held for a customer are not for sale to anyone else.
+  return holds.availableBatches(db, itemId);
 }
 
 // What the till shows after a scan, before anything is added: the item, its price,
@@ -32,10 +27,14 @@ function resolveBarcode(db, code) {
   const item = db.prepare('SELECT * FROM items WHERE barcode = ?').get(String(code ?? '').trim());
   if (!item) return null;
   const batches = liveBatches(db, item.id);
+  const onHand = batches.reduce((a, b) => a + b.qty_on_hand, 0);
+  const held = batches.reduce((a, b) => a + b.held_qty, 0);
   return {
     item: { id: item.id, name: item.name_ar || item.name_en, nameEn: item.name_en, barcode: item.barcode, pricePiasters: item.default_price_piasters ?? 0 },
     batches,
-    available: batches.reduce((a, b) => a + b.qty_on_hand, 0),
+    onHand,
+    held,
+    available: batches.reduce((a, b) => a + b.available_qty, 0),
   };
 }
 
@@ -52,7 +51,8 @@ function quoteSale(db, { lines, customerId = null, role = 'pharmacist' }) {
     if (!Number.isInteger(qty) || qty <= 0) throw new Error(`line_${index + 1}_qty_invalid`);
     const unitPrice = Number.isInteger(line.unitPricePiasters) ? line.unitPricePiasters : item.default_price_piasters ?? 0;
     const batches = liveBatches(db, item.id);
-    const allocations = allocateFefo(batches, qty);
+    const sellable = batches.filter((b) => b.available_qty > 0).map((b) => ({ ...b, qty_on_hand: b.available_qty }));
+    const allocations = allocateFefo(sellable, qty);
     const cost = allocations.reduce((sum, a) => {
       const batch = batches.find((b) => b.id === a.batchId);
       return sum + a.qty * batch.unit_cost_piasters;
